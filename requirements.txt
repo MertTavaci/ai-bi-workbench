@@ -1,0 +1,14 @@
+# Phase 1 dependencies. Version floors, not pins: pin exact versions
+# (pip freeze) once you have a working environment.
+streamlit>=1.40
+pandas>=2.2
+numpy>=1.26
+duckdb>=1.1
+openpyxl>=3.1      # .xlsx / .xlsm reading
+plotly>=5.24       # used from Phase 5, installed now to avoid env churn
+python-dotenv>=1.0
+pytest>=8.0
+# Added in later phases:
+# sqlglot>=25      (Phase 2: SQL validation)
+# anthropic>=0.40  (Phase 3: Claude API)
+# pyarrow>=17      (Phase 5: Parquet export)
