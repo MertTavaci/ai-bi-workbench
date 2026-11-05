@@ -1,0 +1,35 @@
+"""Entry point: streamlit run app.py"""
+import streamlit as st
+
+from modules.database_manager import DatabaseManager
+from ui import data_explorer, overview
+
+st.set_page_config(page_title="BI Workbench", page_icon="📊", layout="wide")
+
+CSS = """
+<style>
+  .block-container {padding-top: 2rem; max-width: 1300px;}
+  [data-testid="stMetric"] {background: rgba(128,128,128,.08); border: 1px solid rgba(128,128,128,.2);
+                            padding: .8rem 1rem; border-radius: 8px;}
+  h1, h2, h3 {letter-spacing: -0.01em;}
+</style>
+"""
+st.markdown(CSS, unsafe_allow_html=True)
+
+
+@st.cache_resource
+def get_db() -> DatabaseManager:
+    """One shared connection for the whole app process (Streamlit reruns the script constantly)."""
+    return DatabaseManager()
+
+
+PAGES = {
+    "Overview": overview.render,
+    "Data Explorer": data_explorer.render,
+}
+
+db = get_db()
+st.sidebar.title("📊 BI Workbench")
+page = st.sidebar.radio("Navigate", list(PAGES), label_visibility="collapsed")
+st.sidebar.caption("Phase 1: ingestion and profiling")
+PAGES[page](db)

@@ -1,0 +1,25 @@
+"""Central configuration. Everything tunable lives here, nowhere else."""
+from pathlib import Path
+
+try:  # .env is optional in Phase 1; the API key is first needed in Phase 3
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+EXPORT_DIR = BASE_DIR / "exports"
+DB_PATH = DATA_DIR / "workbench.duckdb"
+
+# Upload limits: validate before parsing, not after.
+MAX_UPLOAD_MB = 50
+ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".xlsm"}
+
+# Encodings tried in order for CSVs. cp1254 (Turkish Windows) matters here:
+# Excel on a Turkish system saves "CSV" in this encoding, not UTF-8.
+CSV_ENCODINGS = ("utf-8-sig", "cp1254", "latin-1")
+
+# Database schemas (see database_manager.py for the reasoning)
+RAW_SCHEMA = "raw"
+META_SCHEMA = "meta"
