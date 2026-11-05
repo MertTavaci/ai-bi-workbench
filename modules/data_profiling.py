@@ -7,7 +7,7 @@ millions of rows, the same metrics can be computed in SQL (DuckDB has SUMMARIZE)
 from __future__ import annotations
 
 import pandas as pd
-from pandas.api.types import is_bool_dtype, is_numeric_dtype
+from pandas.api.types import is_bool_dtype, is_numeric_dtype, is_object_dtype, is_string_dtype
 
 IQR_MULTIPLIER = 1.5  # Tukey's rule: outside [Q1 - 1.5*IQR, Q3 + 1.5*IQR]
 
@@ -87,3 +87,47 @@ def outlier_summary(df: pd.DataFrame, k: float = IQR_MULTIPLIER) -> pd.DataFrame
             "outliers": count, "outlier_pct": round(100 * count / len(s), 2),
         })
     return pd.DataFrame(rows)
+
+
+# ---- text consistency ----
+def _normalize(text: str) -> str:
+    """Grouping key for text: trim, collapse inner spaces, ignore case.
+    Turkish I/İ/ı all map to 'i' so 'ISTANBUL', 'İstanbul' and 'istanbul' group together."""
+    text = " ".join(text.split())  # split() also handles non-breaking spaces
+    return text.replace("İ", "i").replace("I", "i").replace("ı", "i").lower()
+
+
+def _text_columns(df: pd.DataFrame) -> list[str]:
+    return [c for c in df.columns if is_object_dtype(df[c]) or is_string_dtype(df[c])]
+
+
+def find_text_variants(df: pd.DataFrame) -> pd.DataFrame:
+    """Values that differ only by case or extra spaces ('Antalya ' vs 'Antalya').
+    These look like separate categories to GROUP BY and to Power BI."""
+    rows = []
+    for col in _text_columns(df):
+        counts = df[col].dropna().astype(str).value_counts()
+        groups: dict[str, list[tuple[str, int]]] = {}
+        for value, n in counts.items():
+            groups.setdefault(_normalize(value), []).append((value, int(n)))
+        for items in groups.values():
+            if len(items) > 1:
+                items.sort(key=lambda x: -x[1])
+                rows.append({
+                    "column": col,
+                    "variants (value: count)": ", ".join(f"{v!r}: {n}" for v, n in items),  # repr shows spaces
+                    "rows_to_fix": sum(n for _, n in items[1:]),
+                })
+    return pd.DataFrame(rows, columns=["column", "variants (value: count)", "rows_to_fix"])
+
+
+def find_extra_spaces(df: pd.DataFrame) -> pd.DataFrame:
+    """Text values with leading, trailing or doubled spaces."""
+    rows = []
+    for col in _text_columns(df):
+        s = df[col].dropna().astype(str)
+        bad = s[s != s.map(lambda v: " ".join(v.split()))]
+        if len(bad):
+            rows.append({"column": col, "values_with_extra_spaces": len(bad),
+                         "examples": ", ".join(repr(v) for v in bad.unique()[:3])})
+    return pd.DataFrame(rows, columns=["column", "values_with_extra_spaces", "examples"])
