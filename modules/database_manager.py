@@ -37,7 +37,7 @@ class DatabaseManager:
     # ---- setup ----
     def _init_schema(self) -> None:
         with self._lock:
-            for schema in (config.RAW_SCHEMA, config.META_SCHEMA):
+            for schema in (config.RAW_SCHEMA, config.META_SCHEMA, config.CLEAN_SCHEMA):
                 self._con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
             self._con.execute(f"""
                 CREATE TABLE IF NOT EXISTS {config.META_SCHEMA}.datasets (
@@ -52,6 +52,15 @@ class DatabaseManager:
                 CREATE TABLE IF NOT EXISTS {config.META_SCHEMA}.bin (
                     table_name VARCHAR PRIMARY KEY,
                     deleted_at TIMESTAMP DEFAULT current_timestamp
+                )""")
+            self._con.execute(f"""
+                CREATE TABLE IF NOT EXISTS {config.META_SCHEMA}.transformations (
+                    table_name    VARCHAR NOT NULL,
+                    column_name   VARCHAR NOT NULL,
+                    old_value     VARCHAR,
+                    new_value     VARCHAR,
+                    rows_affected BIGINT,
+                    applied_at    TIMESTAMP DEFAULT current_timestamp
                 )""")
             self._con.execute(f"""
                 CREATE TABLE IF NOT EXISTS {config.META_SCHEMA}.query_history (
@@ -149,8 +158,54 @@ class DatabaseManager:
             raise KeyError(f"Unknown table: {table_name}")
         with self._lock:
             self._con.execute(f"DROP TABLE {config.RAW_SCHEMA}.{quote_ident(table_name)}")
+            self._con.execute(f"DROP TABLE IF EXISTS {config.CLEAN_SCHEMA}.{quote_ident(table_name)}")
+            self._con.execute(f"DELETE FROM {config.META_SCHEMA}.transformations WHERE table_name = ?", [table_name])
             self._con.execute(f"DELETE FROM {config.META_SCHEMA}.bin WHERE table_name = ?", [table_name])
             self._con.execute(f"DELETE FROM {config.META_SCHEMA}.datasets WHERE table_name = ?", [table_name])
+
+    # ---- cleaned copies (the raw table is never touched) ----
+    def has_cleaned(self, table_name: str) -> bool:
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT count(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = ?",
+                [config.CLEAN_SCHEMA, table_name],
+            ).fetchall()
+        return rows[0][0] > 0
+
+    def save_cleaned(self, table_name: str, cleaned: pd.DataFrame, log: pd.DataFrame) -> None:
+        """Store clean.<table> (rebuilt from raw each time) and replace its transformation log."""
+        if not self.table_exists(table_name):
+            raise KeyError(f"Unknown table: {table_name}")
+        with self._lock:
+            self._con.execute(f"DROP TABLE IF EXISTS {config.CLEAN_SCHEMA}.{quote_ident(table_name)}")
+            self._con.register("_cleaned", cleaned)
+            try:
+                self._con.execute(
+                    f"CREATE TABLE {config.CLEAN_SCHEMA}.{quote_ident(table_name)} AS SELECT * FROM _cleaned")
+            finally:
+                self._con.unregister("_cleaned")
+            self._con.execute(f"DELETE FROM {config.META_SCHEMA}.transformations WHERE table_name = ?", [table_name])
+            for row in log.itertuples(index=False):
+                self._con.execute(
+                    f"INSERT INTO {config.META_SCHEMA}.transformations "
+                    "(table_name, column_name, old_value, new_value, rows_affected) VALUES (?, ?, ?, ?, ?)",
+                    [table_name, row.column_name, row.old_value, row.new_value, int(row.rows_affected)],
+                )
+
+    def get_cleaned(self, table_name: str) -> pd.DataFrame:
+        if not self.has_cleaned(table_name):
+            raise KeyError(f"No cleaned version of: {table_name}")
+        with self._lock:
+            return self._con.execute(
+                f"SELECT * FROM {config.CLEAN_SCHEMA}.{quote_ident(table_name)}").df()
+
+    def list_transformations(self, table_name: str) -> pd.DataFrame:
+        with self._lock:
+            return self._con.execute(
+                f"SELECT column_name, old_value, new_value, rows_affected, applied_at "
+                f"FROM {config.META_SCHEMA}.transformations WHERE table_name = ? ORDER BY rowid",
+                [table_name],
+            ).df()
 
     def get_schema(self, table_name: str) -> pd.DataFrame:
         """Column names and DuckDB types, as the database sees them."""

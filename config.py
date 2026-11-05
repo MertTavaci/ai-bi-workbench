@@ -23,3 +23,4 @@ CSV_ENCODINGS = ("utf-8-sig", "cp1254", "latin-1")
 # Database schemas (see database_manager.py for the reasoning)
 RAW_SCHEMA = "raw"
 META_SCHEMA = "meta"
+CLEAN_SCHEMA = "clean"   # cleaned copies of raw tables (the raw schema is never modified)

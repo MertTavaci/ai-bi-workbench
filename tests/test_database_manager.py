@@ -66,3 +66,25 @@ def test_bin_rejects_unknown_and_double_bin(db):
         db.move_to_bin("t")
     with pytest.raises(KeyError):
         db.restore("nope")
+
+
+def test_cleaned_copy_roundtrip_and_cascade_delete(db):
+    raw = pd.DataFrame({"city": ["a ", "a"]})
+    db.load_dataframe(raw, "t", "t.csv")
+    cleaned = pd.DataFrame({"city": ["a", "a"]})
+    log = pd.DataFrame([{"column_name": "city", "old_value": "a ", "new_value": "a", "rows_affected": 1}])
+    db.save_cleaned("t", cleaned, log)
+    assert db.has_cleaned("t")
+    assert db.get_cleaned("t")["city"].tolist() == ["a", "a"]
+    assert db.get_table("t")["city"].tolist() == ["a ", "a"]       # raw untouched
+    assert db.list_transformations("t").loc[0, "rows_affected"] == 1
+    db.delete_dataset("t")
+    assert not db.has_cleaned("t") and db.list_transformations("t").empty
+
+
+def test_cleaned_rebuild_replaces_old_log(db):
+    db.load_dataframe(pd.DataFrame({"c": ["x "]}), "t", "t.csv")
+    log = pd.DataFrame([{"column_name": "c", "old_value": "x ", "new_value": "x", "rows_affected": 1}])
+    db.save_cleaned("t", pd.DataFrame({"c": ["x"]}), log)
+    db.save_cleaned("t", pd.DataFrame({"c": ["x"]}), log)
+    assert len(db.list_transformations("t")) == 1

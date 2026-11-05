@@ -48,3 +48,18 @@ def test_empty_frame_does_not_crash():
     assert p.table_summary(df)["rows"] == 0
     assert p.profile_columns(df).loc[0, "missing_pct"] == 0.0
     assert p.outlier_summary(df).empty
+
+
+def test_text_variants_spaces_and_case():
+    df = pd.DataFrame({"city": ["Antalya", "Antalya ", "Antalya", "İstanbul", "ISTANBUL", "Bursa"]})
+    v = p.find_text_variants(df)
+    assert len(v) == 2                       # Antalya group and Istanbul group
+    antalya = v[v["variants (value: count)"].str.contains("Antalya")].iloc[0]
+    assert antalya["rows_to_fix"] == 1       # the one with the trailing space
+    assert p.find_text_variants(pd.DataFrame({"c": ["a", "b"]})).empty
+
+
+def test_extra_spaces_found_even_without_a_clean_twin():
+    df = pd.DataFrame({"c": ["x ", "y", " z"], "n": [1, 2, 3]})
+    e = p.find_extra_spaces(df)
+    assert e.loc[0, "values_with_extra_spaces"] == 2 and len(e) == 1

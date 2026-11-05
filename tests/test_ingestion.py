@@ -50,3 +50,39 @@ def test_excel_one_table_per_sheet_and_skips_blank():
 def test_rejects_bad_files(name, data):
     with pytest.raises(IngestionError):
         ingest_file(name, data)
+
+
+def _xlsx(rows, header=("a", "b")):
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.append(list(header))
+    for r in rows:
+        ws.append(list(r))
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_warns_when_text_number_is_converted():
+    data = _xlsx([(5, "x"), ("5", "y"), (3, "z"), (4, "w")])
+    [t] = ingest_file("s.xlsx", data)
+    assert any("'a'" in w and "converted to numbers" in w and "row 3" in w for w in t.warnings)
+
+
+def test_warns_when_na_text_becomes_blank():
+    data = _xlsx([(1, "x"), (2, "N/A"), (3, "z")])
+    [t] = ingest_file("s.xlsx", data)
+    assert any("'b'" in w and "read as blank" in w and "'N/A'" in w for w in t.warnings)
+
+
+def test_no_warnings_on_clean_file_and_real_blanks():
+    data = _xlsx([(1, "x"), (None, "y"), (3, None)])
+    [t] = ingest_file("s.xlsx", data)
+    assert t.warnings == []
+
+
+def test_csv_numbers_are_not_flagged_but_na_is():
+    [t] = ingest_file("c.csv", b"a,b\n5,N/A\n3,ok\n")
+    assert not any("converted" in w for w in t.warnings)
+    assert any("'b'" in w and "read as blank" in w for w in t.warnings)

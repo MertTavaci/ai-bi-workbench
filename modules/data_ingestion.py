@@ -12,7 +12,9 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
+from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
 import config
 
@@ -27,7 +29,8 @@ class IngestedTable:
     df: pd.DataFrame
     source_file: str
     sheet_name: str | None = None
-    notes: list[str] = field(default_factory=list)  # anything we changed or guessed
+    notes: list[str] = field(default_factory=list)     # things we changed or guessed (informational)
+    warnings: list[str] = field(default_factory=list)  # values pandas changed silently (needs a look)
 
 
 def sanitize_identifier(text: str, fallback: str = "table") -> str:
@@ -61,6 +64,41 @@ def make_columns_unique(columns) -> tuple[list[str], list[str]]:
     return result, notes
 
 
+def silent_change_warnings(parsed: pd.DataFrame, raw: pd.DataFrame, check_converted: bool) -> list[str]:
+    """Compare pandas' parsed table with a raw read that keeps every cell as written,
+    and report values pandas changed without telling anyone.
+
+    - 'converted': a text cell (e.g. "5" stored as text) became a number. Excel files only;
+      in a CSV every value is text, so conversion is expected there.
+    - 'blanked': a non-empty text cell such as "N/A" was read as a missing value.
+    Row numbers follow Excel/CSV numbering (header = row 1).
+    """
+    warnings: list[str] = []
+    for col in parsed.columns:
+        if col not in raw.columns:
+            continue
+        raw_col, new_col = raw[col], parsed[col]
+        is_text = raw_col.map(lambda v: isinstance(v, str) and v.strip() != "").to_numpy(dtype=bool)
+        if not is_text.any():
+            continue
+        became_blank = is_text & new_col.isna().to_numpy()
+        became_number = np.zeros(len(parsed), dtype=bool)
+        if check_converted and is_numeric_dtype(new_col) and not is_bool_dtype(new_col):
+            became_number = is_text & new_col.notna().to_numpy()
+
+        for mask, text in [
+            (became_number, "text value(s) that look like numbers were converted to numbers"),
+            (became_blank, "text value(s) were read as blank"),
+        ]:
+            if mask.any():
+                positions = np.flatnonzero(mask)
+                rows = ", ".join(str(p + 2) for p in positions[:5]) + (", ..." if len(positions) > 5 else "")
+                examples = ", ".join(repr(v) for v in pd.unique(raw_col[mask])[:3])
+                warnings.append(f"Column '{col}': {len(positions)} {text} "
+                                f"(row {rows}; original values: {examples}).")
+    return warnings
+
+
 def _decode_csv(data: bytes) -> tuple[str, str]:
     for enc in config.CSV_ENCODINGS:
         try:
@@ -70,16 +108,20 @@ def _decode_csv(data: bytes) -> tuple[str, str]:
     raise IngestionError("Could not decode the CSV with any supported encoding.")
 
 
-def _read_csv(data: bytes) -> tuple[pd.DataFrame, list[str]]:
+def _read_csv(data: bytes) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
+    """Returns (parsed, raw_text, notes). raw_text keeps every cell as written."""
     text, enc = _decode_csv(data)
     notes = [f"Decoded as {enc}."]
-    try:
-        # sep=None makes pandas sniff the delimiter (handles ';' used in Turkish locales)
-        df = pd.read_csv(io.StringIO(text), sep=None, engine="python")
-    except (pd.errors.ParserError, csv.Error):
-        df = pd.read_csv(io.StringIO(text))
-        notes.append("Delimiter detection failed; assumed comma.")
-    return df, notes
+
+    def read(**kwargs) -> pd.DataFrame:
+        try:
+            # sep=None makes pandas sniff the delimiter (handles ';' used in Turkish locales)
+            return pd.read_csv(io.StringIO(text), sep=None, engine="python", **kwargs)
+        except (pd.errors.ParserError, csv.Error):
+            notes.append("Delimiter detection failed; assumed comma.")
+            return pd.read_csv(io.StringIO(text), **kwargs)
+
+    return read(), read(dtype=str, keep_default_na=False), notes
 
 
 def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:
@@ -100,23 +142,26 @@ def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:
 
     try:
         if ext == ".csv":
-            df, notes = _read_csv(data)
-            frames = [(None, df, notes)]
+            df, raw, notes = _read_csv(data)
+            frames = [(None, df, raw, notes, False)]
         else:
             sheets = pd.read_excel(io.BytesIO(data), sheet_name=None, engine="openpyxl")
-            frames = [(name, df, []) for name, df in sheets.items()]
+            raws = pd.read_excel(io.BytesIO(data), sheet_name=None, engine="openpyxl",
+                                 dtype=object, keep_default_na=False)
+            frames = [(name, df, raws[name], [], True) for name, df in sheets.items()]
     except IngestionError:
         raise
     except Exception as exc:  # pandas/openpyxl raise many types for corrupt files
         raise IngestionError(f"{filename}: could not be read ({exc}).") from exc
 
-    for sheet, df, notes in frames:
+    for sheet, df, raw, notes, check_converted in frames:
         if df.empty and len(df.columns) == 0:
             continue  # blank sheet
+        warnings = silent_change_warnings(df, raw, check_converted)  # compare BEFORE renaming columns
         df = df.copy()
         df.columns, col_notes = make_columns_unique(df.columns)
         name = stem if sheet is None or len(frames) == 1 else f"{stem}_{sanitize_identifier(sheet, 'sheet')}"
-        tables.append(IngestedTable(name, df, filename, sheet, notes + col_notes))
+        tables.append(IngestedTable(name, df, filename, sheet, notes + col_notes, warnings))
 
     if not tables:
         raise IngestionError(f"{filename}: no data found.")
