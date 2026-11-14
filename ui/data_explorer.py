@@ -1,3 +1,5 @@
+import numpy as np
+import pandas as pd
 import streamlit as st
 
 from modules import data_cleaning as clean
@@ -66,6 +68,9 @@ def _inspect_section(db: DatabaseManager) -> None:
         _confirm_bin(db, [table])
     if many.button("🗑 Bin all", help="Move every table to the bin (restorable)", use_container_width=True):
         _confirm_bin(db, list(datasets["table_name"]))
+    flash = st.session_state.pop("flash", None)
+    if flash:
+        st.success(flash)
     view = "Original"
     if db.has_cleaned(table):
         view = st.radio("Version", ["Original", "Cleaned"], horizontal=True, key=f"view_{table}")
@@ -79,13 +84,17 @@ def _inspect_section(db: DatabaseManager) -> None:
     cols[3].metric("Duplicate rows", f"{s['duplicate_rows']:,}")
     cols[4].metric("Memory", f"{s['memory_mb']} MB")
 
+    # Only rules whose column exists in this table apply; nothing is changed or deleted by checking.
+    applicable = {c: r for c, r in RULES.items() if c in df.columns}
+    report = validate(df, applicable) if applicable else pd.DataFrame()
+
     t_prev, t_cols, t_missing, t_dups, t_out, t_stats, t_rules, t_text = st.tabs(
         ["Preview", "Columns", "Missing values", "Duplicates", "Outliers", "Statistics", "Rules check",
          "Text check"])
 
     with t_prev:
-        st.dataframe(df.head(100), use_container_width=True)
-        st.caption("Showing first 100 rows. Stored types in the database:")
+        _preview(df, view, report, table)
+        st.caption("Stored types in the database:")
         st.dataframe(db.get_schema(table), use_container_width=True, hide_index=True)
     with t_cols:
         st.dataframe(prof.profile_columns(df), use_container_width=True, hide_index=True)
@@ -97,6 +106,8 @@ def _inspect_section(db: DatabaseManager) -> None:
         else:
             st.bar_chart(p.set_index("column")["missing_pct"])
             st.dataframe(p[["column", "missing", "missing_pct"]], use_container_width=True, hide_index=True)
+            st.divider()
+            _missing_section(db, table, view, df)
     with t_dups:
         if s["duplicate_rows"] == 0:
             st.success("No fully duplicated rows.")
@@ -115,18 +126,15 @@ def _inspect_section(db: DatabaseManager) -> None:
         stats = prof.numeric_stats(df)
         st.dataframe(stats, use_container_width=True) if not stats.empty else st.info("No numeric columns.")
     with t_rules:
-        # Only apply rules whose column exists in this table; nothing is changed or deleted.
-        applicable = {c: r for c, r in RULES.items() if c in df.columns}
         if not applicable:
             st.info("No validity rules match this table's columns (rules live in modules/validation.py).")
         else:
-            report = validate(df, applicable)
             if report.empty:
                 st.success(f"All values follow the {len(applicable)} rules that apply to this table.")
             else:
                 st.warning(f"{len(report)} rule violation(s). Row numbers match Excel (header = row 1). "
                            "Blank cells are not checked here; see Missing values.")
-                st.dataframe(report, use_container_width=True, hide_index=True)
+                _rules_section(db, table, view, report)
     with t_text:
         variants, spaces = prof.find_text_variants(df), prof.find_extra_spaces(df)
         if variants.empty and spaces.empty:
@@ -140,6 +148,7 @@ def _inspect_section(db: DatabaseManager) -> None:
             st.dataframe(spaces, use_container_width=True, hide_index=True)
         st.divider()
         _text_fix_section(db, table, view)
+    _log_section(db, table)
 
 
 def _quoted(df):
@@ -147,8 +156,189 @@ def _quoted(df):
     out = df.copy()
     for c in ("old_value", "new_value"):
         if c in out:
-            out[c] = out[c].map(repr)
+            out[c] = out[c].map(lambda v: "(blank)" if pd.isna(v) else repr(v))
     return out
+
+
+def _preview(df: pd.DataFrame, view: str, report: pd.DataFrame, table: str) -> None:
+    """100 rows at a time. On the original table the row numbers match Excel (header = row 1)
+    and cells that break a validity rule are highlighted in red."""
+    original = view == "Original"
+    offset = 2 if original else 0
+    shown = df.copy()
+    shown.index = shown.index + offset
+    shown.index.name = "excel_row" if original else "row"
+    bad = set()
+    if original and not report.empty:
+        bad = {(int(r.excel_row), r.column) for r in report.itertuples(index=False) if pd.notna(r.excel_row)}
+
+    c1, c2 = st.columns([1, 2], vertical_alignment="bottom")
+    only_bad = bool(bad) and c2.checkbox("Show only rows that break a rule", key=f"onlybad_{table}")
+    if only_bad:
+        shown = shown.loc[sorted({row for row, _ in bad})]
+    else:
+        last = len(df) - 1 + offset
+        first = c1.number_input("First row to show", min_value=offset, max_value=max(offset, last),
+                                value=offset, step=100, key=f"first_{table}_{view}")
+        shown = shown.loc[first:first + 99]
+        st.caption(f"Showing rows {shown.index.min()} to {shown.index.max()} of {last}.")
+    if not original:
+        st.caption("Cleaned copy: row numbers are positions in the cleaned table, not Excel rows.")
+    if bad:
+        st.caption("Cells that break a validity rule are highlighted in red. Row numbers match Excel.")
+
+        def highlight(row):
+            return ["background-color: #8b1e1e" if (row.name, c) in bad else "" for c in row.index]
+
+        number_cols = list(shown.select_dtypes("number").columns)
+        styled = shown.style.apply(highlight, axis=1).format("{:g}", subset=number_cols, na_rep="")
+        st.dataframe(styled, use_container_width=True)
+    else:
+        st.dataframe(shown, use_container_width=True)
+
+
+def _log_section(db: DatabaseManager, table: str) -> None:
+    if db.has_cleaned(table):
+        with st.expander("Transformation log (everything applied to the cleaned copy)"):
+            st.dataframe(_quoted(db.list_transformations(table)), use_container_width=True, hide_index=True)
+
+
+def _rebuild(db: DatabaseManager, table: str, kinds: set[str], new_ops: list[dict]) -> None:
+    """Keep the decisions made in other tabs, replace this tab's decisions, and rebuild the
+    cleaned copy by replaying everything on the ORIGINAL table (which is never modified)."""
+    raw_df = db.get_table(table)
+    existing = clean.ops_from_log(db.list_transformations(table)) if db.has_cleaned(table) else []
+    kept = [o for o in existing if o["op"] not in kinds]
+    cleaned, log = clean.apply_operations(raw_df, kept + new_ops)
+    db.save_cleaned(table, cleaned, log)
+
+
+def _existing_ops(db: DatabaseManager, table: str) -> list[dict]:
+    return clean.ops_from_log(db.list_transformations(table)) if db.has_cleaned(table) else []
+
+
+def _check_replacement(column: str, value: str, numeric: bool = False) -> tuple[str | None, str]:
+    """A replacement must itself satisfy the column's rule. Returns (error or None, normalized value)."""
+    value = (value or "").strip()
+    if not value:
+        return "enter a value", value
+    rule = RULES.get(column)
+    if (rule and rule["type"] == "range") or numeric:
+        try:
+            x = float(value.replace(",", "."))          # Turkish decimal comma
+        except ValueError:
+            return "must be a number", value
+        if rule and rule["type"] == "range" and not rule["min"] <= x <= rule["max"]:
+            return f"must be between {rule['min']} and {rule['max']}", value
+        return None, str(x)
+    if rule and rule["type"] == "allowed" and value not in rule["values"]:
+        return f"must be one of: {', '.join(rule['values'])}", value
+    return None, value
+
+
+RULE_LABELS = {"Keep flagged": None, "Exclude value (set blank)": "rule_blank",
+               "Replace with value": "rule_replace", "Drop whole row": "rule_drop"}
+KEEP_BLANK = "Keep blank (left out of calculations)"
+MISSING_LABELS = {KEEP_BLANK: None, "Fill with a value": "missing_fill",
+                  "Drop rows with a blank here": "missing_drop"}
+
+
+def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFrame) -> None:
+    if view == "Cleaned":
+        st.info("This is the cleaned copy: the table shows violations that remain. "
+                "Switch Version to Original to change decisions.")
+        st.dataframe(report, use_container_width=True, hide_index=True)
+        return
+    st.markdown("**Decide what happens to each value.** Nothing changes until you press Apply.")
+    st.caption("Click a cell in the **action** column to open its dropdown and choose. "
+               "For 'Replace with value', also type the value in the last column.")
+    label_of = {v: k for k, v in RULE_LABELS.items() if v}
+    current = {(o["row"], o["column"]): o for o in _existing_ops(db, table) if o["op"] in clean.RULE_ACTIONS}
+    rows = []
+    for r in report.itertuples(index=False):
+        cur = current.get((int(r.excel_row), r.column))
+        rows.append({"excel_row": int(r.excel_row), "column": r.column, "value": str(r.value),
+                     "problem": r.rule_broken,
+                     "action": label_of.get(cur["op"], "Keep flagged") if cur else "Keep flagged",
+                     "new_value": (cur.get("value") or "") if cur else ""})
+    edited = st.data_editor(
+        pd.DataFrame(rows), hide_index=True, use_container_width=True, key=f"rules_editor_{table}",
+        disabled=["excel_row", "column", "value", "problem"],
+        column_config={"action": st.column_config.SelectboxColumn("action", options=list(RULE_LABELS), required=True),
+                       "new_value": st.column_config.TextColumn("new value (only for 'Replace')")})
+    if st.button("Apply decisions", key=f"apply_rules_{table}"):
+        ops, errors = [], []
+        for r in edited.to_dict("records"):
+            code = RULE_LABELS[r["action"]]
+            if code is None:
+                continue
+            op = {"op": code, "row": int(r["excel_row"]), "column": r["column"]}
+            if code == "rule_replace":
+                err, value = _check_replacement(r["column"], r["new_value"])
+                if err:
+                    errors.append(f"Row {r['excel_row']} ({r['column']}): {err}")
+                    continue
+                op["value"] = value
+            ops.append(op)
+        if errors:
+            for e in errors:
+                st.error(e)
+        elif not ops and not current:
+            st.info("Nothing to apply: every action is still 'Keep flagged'. "
+                    "Click an action cell and choose another option first.")
+        else:
+            _rebuild(db, table, clean.RULE_ACTIONS, ops)
+            st.session_state["flash"] = "Decisions applied to the cleaned copy. Switch Version to Cleaned to see it."
+            st.rerun()
+
+
+def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFrame) -> None:
+    if view == "Cleaned":
+        st.info("Switch Version to Original to change decisions about blanks.")
+        return
+    cols = [c for c in df.columns if df[c].isna().any()]
+    st.markdown("**Decide what to do with blanks.**")
+    st.caption("Click a cell in the **action** column to open its dropdown and choose.")
+    st.caption("For a few random gaps, leaving them blank is the safest default: averages and counts simply "
+               "ignore them. Filling in a value invents data; dropping rows also discards that person's other answers.")
+    label_of = {v: k for k, v in MISSING_LABELS.items() if v}
+    existing = [o for o in _existing_ops(db, table) if o["op"] in clean.MISSING_ACTIONS]
+    rows = []
+    for c in cols:
+        cur = next((o for o in existing if o["column"] == c), None)
+        rows.append({"column": c, "blank_cells": int(df[c].isna().sum()),
+                     "action": label_of.get(cur["op"], KEEP_BLANK) if cur else KEEP_BLANK,
+                     "fill_value": (cur.get("value") or "") if cur else ""})
+    edited = st.data_editor(
+        pd.DataFrame(rows), hide_index=True, use_container_width=True, key=f"missing_editor_{table}",
+        disabled=["column", "blank_cells"],
+        column_config={"action": st.column_config.SelectboxColumn("action", options=list(MISSING_LABELS), required=True),
+                       "fill_value": st.column_config.TextColumn("value (only for 'Fill')")})
+    if st.button("Apply decisions", key=f"apply_missing_{table}"):
+        ops, errors = [], []
+        for r in edited.to_dict("records"):
+            code = MISSING_LABELS[r["action"]]
+            if code is None:
+                continue
+            col, value = r["column"], None
+            if code == "missing_fill":
+                numeric = pd.api.types.is_numeric_dtype(df[col])
+                err, value = _check_replacement(col, r["fill_value"], numeric=numeric)
+                if err:
+                    errors.append(f"{col}: {err}")
+                    continue
+            for pos in np.flatnonzero(df[col].isna().to_numpy()):
+                ops.append({"op": code, "row": int(pos) + 2, "column": col, "value": value})
+        if errors:
+            for e in errors:
+                st.error(e)
+        elif not ops and not existing:
+            st.info("Nothing to apply: every action is still 'Keep blank'. "
+                    "Click an action cell and choose another option first.")
+        else:
+            _rebuild(db, table, clean.MISSING_ACTIONS, ops)
+            st.session_state["flash"] = "Decisions applied to the cleaned copy. Switch Version to Cleaned to see it."
+            st.rerun()
 
 
 def _text_fix_section(db: DatabaseManager, table: str, view: str) -> None:
@@ -183,12 +373,9 @@ def _text_fix_section(db: DatabaseManager, table: str, view: str) -> None:
                 st.dataframe(_quoted(plan), use_container_width=True, hide_index=True)
                 st.caption(f"{int(plan['rows_affected'].sum())} cell(s) will change in the cleaned copy.")
                 if st.button("✅ Approve and create cleaned table"):
-                    db.save_cleaned(table, cleaned, plan)
-                    st.toast("Cleaned table created. Switch Version to Cleaned to see it.")
+                    _rebuild(db, table, {"replace_text"}, [{"op": "replace_text", **f} for f in fixes])
+                    st.session_state["flash"] = "Cleaned table created. Switch Version to Cleaned to see it."
                     st.rerun()
-    if db.has_cleaned(table):
-        st.markdown("**Transformation log (applied to the cleaned copy)**")
-        st.dataframe(_quoted(db.list_transformations(table)), use_container_width=True, hide_index=True)
 
 
 def _bin_section(db: DatabaseManager) -> None:

@@ -23,6 +23,11 @@ def quote_ident(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
+def _blank_to_none(value):
+    """pandas uses NaN for blanks; the database wants None (NULL)."""
+    return None if value is None or (isinstance(value, float) and value != value) else value
+
+
 class DatabaseManager:
     def __init__(self, path: Path | str = config.DB_PATH):
         if str(path) != ":memory:":
@@ -60,8 +65,14 @@ class DatabaseManager:
                     old_value     VARCHAR,
                     new_value     VARCHAR,
                     rows_affected BIGINT,
-                    applied_at    TIMESTAMP DEFAULT current_timestamp
+                    applied_at    TIMESTAMP DEFAULT current_timestamp,
+                    action        VARCHAR,
+                    excel_row     BIGINT
                 )""")
+            # Databases created before decisions existed lack these two columns.
+            for col, typ in (("action", "VARCHAR"), ("excel_row", "BIGINT")):
+                self._con.execute(
+                    f"ALTER TABLE {config.META_SCHEMA}.transformations ADD COLUMN IF NOT EXISTS {col} {typ}")
             self._con.execute(f"""
                 CREATE TABLE IF NOT EXISTS {config.META_SCHEMA}.query_history (
                     id          BIGINT PRIMARY KEY,
@@ -185,11 +196,15 @@ class DatabaseManager:
             finally:
                 self._con.unregister("_cleaned")
             self._con.execute(f"DELETE FROM {config.META_SCHEMA}.transformations WHERE table_name = ?", [table_name])
-            for row in log.itertuples(index=False):
+            log = log.reindex(columns=["action", "column_name", "excel_row", "old_value", "new_value", "rows_affected"])
+            for r in log.to_dict("records"):
                 self._con.execute(
                     f"INSERT INTO {config.META_SCHEMA}.transformations "
-                    "(table_name, column_name, old_value, new_value, rows_affected) VALUES (?, ?, ?, ?, ?)",
-                    [table_name, row.column_name, row.old_value, row.new_value, int(row.rows_affected)],
+                    "(table_name, action, column_name, excel_row, old_value, new_value, rows_affected) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [table_name, _blank_to_none(r["action"]), r["column_name"],
+                     None if _blank_to_none(r["excel_row"]) is None else int(r["excel_row"]),
+                     _blank_to_none(r["old_value"]), _blank_to_none(r["new_value"]), int(r["rows_affected"])],
                 )
 
     def get_cleaned(self, table_name: str) -> pd.DataFrame:
@@ -202,7 +217,7 @@ class DatabaseManager:
     def list_transformations(self, table_name: str) -> pd.DataFrame:
         with self._lock:
             return self._con.execute(
-                f"SELECT column_name, old_value, new_value, rows_affected, applied_at "
+                f"SELECT action, column_name, excel_row, old_value, new_value, rows_affected, applied_at "
                 f"FROM {config.META_SCHEMA}.transformations WHERE table_name = ? ORDER BY rowid",
                 [table_name],
             ).df()

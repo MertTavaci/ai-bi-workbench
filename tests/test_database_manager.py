@@ -88,3 +88,12 @@ def test_cleaned_rebuild_replaces_old_log(db):
     db.save_cleaned("t", pd.DataFrame({"c": ["x"]}), log)
     db.save_cleaned("t", pd.DataFrame({"c": ["x"]}), log)
     assert len(db.list_transformations("t")) == 1
+
+
+def test_decision_log_columns_roundtrip(db):
+    db.load_dataframe(pd.DataFrame({"sat": [4.0, 99.0]}), "t", "t.csv")
+    log = pd.DataFrame([{"action": "rule_blank", "column_name": "sat", "excel_row": 3,
+                         "old_value": "99.0", "new_value": None, "rows_affected": 1}])
+    db.save_cleaned("t", pd.DataFrame({"sat": [4.0, None]}), log)
+    out = db.list_transformations("t")
+    assert out.loc[0, "action"] == "rule_blank" and out.loc[0, "excel_row"] == 3
