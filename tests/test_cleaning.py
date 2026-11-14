@@ -72,3 +72,18 @@ def test_integer_column_can_be_blanked_and_text_column_filled():
     cleaned, _ = c.apply_operations(df, [{"op": "rule_blank", "row": 2, "column": "n"},
                                          {"op": "missing_fill", "row": 3, "column": "t", "value": "y"}])
     assert pd.isna(cleaned.loc[0, "n"]) and cleaned.loc[1, "t"] == "y"
+
+
+def test_duplicate_groups_use_excel_rows_and_keep_first():
+    df = pd.DataFrame({"id": ["R1", "R2", "R1", "R3", "R2", "R1"], "v": [1, 2, 1, 3, 2, 1]})
+    groups = c.find_duplicate_groups(df)
+    assert [g["rows"] for g in groups] == [[2, 4, 7], [3, 6]]       # pandas rows 0,2,5 and 1,4 (+2)
+    ops = [{"op": "dup_drop", "row": r, "column": "(all columns)"} for g in groups for r in g["rows"][1:]]
+    cleaned, log = c.apply_operations(df, ops)
+    assert cleaned["id"].tolist() == ["R1", "R2", "R3"]
+    assert len(log) == 3 and set(log["action"]) == {"dup_drop"}
+    assert {o["row"] for o in c.ops_from_log(log)} == {4, 7, 6}
+
+
+def test_no_duplicate_groups_on_clean_table():
+    assert c.find_duplicate_groups(pd.DataFrame({"a": [1, 2, 3]})) == []

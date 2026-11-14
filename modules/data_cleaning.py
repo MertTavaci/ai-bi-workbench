@@ -60,7 +60,8 @@ def apply_fixes(df: pd.DataFrame, fixes: list[dict]) -> tuple[pd.DataFrame, pd.D
 RULE_ACTIONS = {"rule_blank", "rule_replace", "rule_drop"}
 MISSING_ACTIONS = {"missing_fill", "missing_drop"}
 SET_ACTIONS = {"rule_blank", "rule_replace", "missing_fill"}
-DROP_ACTIONS = {"rule_drop", "missing_drop"}
+DUP_ACTIONS = {"dup_drop"}
+DROP_ACTIONS = {"rule_drop", "missing_drop", "dup_drop"}
 LOG_COLUMNS = ["action", "column_name", "excel_row", "old_value", "new_value", "rows_affected"]
 
 
@@ -126,3 +127,17 @@ def ops_from_log(log: pd.DataFrame) -> list[dict]:
         elif action in DROP_ACTIONS and present(r.get("excel_row")):
             ops.append({"op": action, "row": int(r["excel_row"]), "column": r["column_name"]})
     return ops
+
+
+def find_duplicate_groups(df: pd.DataFrame) -> list[dict]:
+    """Groups of rows identical in EVERY column. Each group: {'rows': [Excel row numbers, ascending],
+    'preview': first few values}. The first row of a group is the one to keep if the repeats are dropped."""
+    dup = df[df.duplicated(keep=False)]
+    if dup.empty:
+        return []
+    group_id = dup.groupby(list(df.columns), dropna=False, sort=False).ngroup()
+    groups = []
+    for _, part in dup.groupby(group_id, sort=True):
+        groups.append({"rows": [int(i) + 2 for i in part.index],
+                       "preview": ", ".join(str(v) for v in part.iloc[0].tolist()[:3])})
+    return groups
