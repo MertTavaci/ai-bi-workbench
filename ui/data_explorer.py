@@ -14,9 +14,9 @@ def _confirm_bin(db: DatabaseManager, tables: list[str]) -> None:
     what = f"**{tables[0]}**" if len(tables) == 1 else f"**all {len(tables)} tables**"
     st.write(f"{what} will be hidden from the app. Nothing is deleted: you can restore from the Bin.")
     c1, c2 = st.columns(2)
-    if c1.button("Cancel", use_container_width=True):
+    if c1.button("Cancel", width="stretch"):
         st.rerun()
-    if c2.button("Move to bin", type="primary", use_container_width=True):
+    if c2.button("Move to bin", type="primary", width="stretch"):
         for t in tables:
             db.move_to_bin(t)
         st.rerun()
@@ -30,9 +30,9 @@ def _confirm_purge(db: DatabaseManager, tables: list[str]) -> None:
     st.error(f"This permanently deletes {what} and the stored data. It cannot be undone.")
     typed = st.text_input(f"Type  {phrase}  to confirm")
     c1, c2 = st.columns(2)
-    if c1.button("Cancel", use_container_width=True):
+    if c1.button("Cancel", width="stretch"):
         st.rerun()
-    if c2.button("Delete forever", type="primary", use_container_width=True, disabled=typed != phrase):
+    if c2.button("Delete forever", type="primary", width="stretch", disabled=typed != phrase):
         for t in tables:
             db.delete_dataset(t)
         st.rerun()
@@ -64,9 +64,9 @@ def _inspect_section(db: DatabaseManager) -> None:
         return
     pick, one, many = st.columns([6, 1.2, 1.5], vertical_alignment="bottom")
     table = pick.selectbox("Table", datasets["table_name"])
-    if one.button("🗑 Bin", help="Move this table to the bin (restorable)", use_container_width=True):
+    if one.button("🗑 Bin", help="Move this table to the bin (restorable)", width="stretch"):
         _confirm_bin(db, [table])
-    if many.button("🗑 Bin all", help="Move every table to the bin (restorable)", use_container_width=True):
+    if many.button("🗑 Bin all", help="Move every table to the bin (restorable)", width="stretch"):
         _confirm_bin(db, list(datasets["table_name"]))
     flash = st.session_state.pop("flash", None)
     if flash:
@@ -95,9 +95,9 @@ def _inspect_section(db: DatabaseManager) -> None:
     with t_prev:
         _preview(df, view, report, table)
         st.caption("Stored types in the database:")
-        st.dataframe(db.get_schema(table), use_container_width=True, hide_index=True)
+        st.dataframe(db.get_schema(table), width="stretch", hide_index=True)
     with t_cols:
-        st.dataframe(prof.profile_columns(df), use_container_width=True, hide_index=True)
+        st.dataframe(prof.profile_columns(df), width="stretch", hide_index=True)
     with t_missing:
         p = prof.profile_columns(df)
         p = p[p["missing"] > 0].sort_values("missing", ascending=False)
@@ -105,26 +105,32 @@ def _inspect_section(db: DatabaseManager) -> None:
             st.success("No missing values.")
         else:
             st.bar_chart(p.set_index("column")["missing_pct"])
-            st.dataframe(p[["column", "missing", "missing_pct"]], use_container_width=True, hide_index=True)
+            st.dataframe(p[["column", "missing", "missing_pct"]], width="stretch", hide_index=True)
             st.divider()
             _missing_section(db, table, view, df)
     with t_dups:
         if s["duplicate_rows"] == 0:
             st.success("No fully duplicated rows.")
         else:
-            st.warning(f"{s['duplicate_rows']:,} rows repeat an earlier row. Nothing is deleted here; "
-                       "cleaning arrives in Phase 4 with review and approval.")
-            st.dataframe(prof.find_duplicate_rows(df), use_container_width=True)
+            st.warning(f"{s['duplicate_rows']:,} rows repeat an earlier row. Nothing is deleted "
+                       "unless you choose it below and press Apply.")
+            dups = prof.find_duplicate_rows(df)
+            if view == "Original":                      # show Excel row numbers, like the other tabs
+                dups.index = dups.index + 2
+                dups.index.name = "excel_row"
+            st.dataframe(dups, width="stretch")
+            st.divider()
+            _duplicates_section(db, table, view, df)
     with t_out:
         out = prof.outlier_summary(df)
         if out.empty:
             st.info("No numeric columns with enough data.")
         else:
             st.caption("IQR rule (1.5 x IQR). Outliers are candidates to review, not necessarily errors.")
-            st.dataframe(out, use_container_width=True, hide_index=True)
+            st.dataframe(out, width="stretch", hide_index=True)
     with t_stats:
         stats = prof.numeric_stats(df)
-        st.dataframe(stats, use_container_width=True) if not stats.empty else st.info("No numeric columns.")
+        st.dataframe(stats, width="stretch") if not stats.empty else st.info("No numeric columns.")
     with t_rules:
         if not applicable:
             st.info("No validity rules match this table's columns (rules live in modules/validation.py).")
@@ -142,10 +148,10 @@ def _inspect_section(db: DatabaseManager) -> None:
         if not variants.empty:
             st.warning("These values differ only by case or spaces, so GROUP BY and Power BI would treat "
                        "them as different categories. Quotes show the exact text, including spaces.")
-            st.dataframe(variants, use_container_width=True, hide_index=True)
+            st.dataframe(variants, width="stretch", hide_index=True)
         if not spaces.empty:
             st.warning("Values with leading, trailing or doubled spaces. Nothing is changed here.")
-            st.dataframe(spaces, use_container_width=True, hide_index=True)
+            st.dataframe(spaces, width="stretch", hide_index=True)
         st.divider()
         _text_fix_section(db, table, view)
     _log_section(db, table)
@@ -158,6 +164,41 @@ def _quoted(df):
         if c in out:
             out[c] = out[c].map(lambda v: "(blank)" if pd.isna(v) else repr(v))
     return out
+
+
+KEEP_ALL = "Keep all copies (flagged)"
+KEEP_FIRST = "Keep first, drop repeats"
+DUP_LABELS = {KEEP_ALL: None, KEEP_FIRST: "dup_drop"}
+
+
+def _duplicates_section(db: DatabaseManager, table: str, view: str, df: pd.DataFrame) -> None:
+    if view == "Cleaned":
+        st.info("Switch Version to Original to change decisions about duplicates.")
+        return
+    groups = clean.find_duplicate_groups(df)
+    st.markdown("**Decide what happens to each group of identical rows.**")
+    st.caption("Click a cell in the **action** column to choose. Identical rows are only true duplicates if they "
+               "cannot be two different people. When the row includes an ID (as respondent numbers do), repeats "
+               "are very likely double submissions.")
+    dropped = {o["row"] for o in _existing_ops(db, table) if o["op"] in clean.DUP_ACTIONS}
+    rows = [{"excel_rows": ", ".join(map(str, g["rows"])), "copies": len(g["rows"]), "example": g["preview"],
+             "action": KEEP_FIRST if any(r in dropped for r in g["rows"][1:]) else KEEP_ALL} for g in groups]
+    edited = st.data_editor(
+        pd.DataFrame(rows), hide_index=True, width="stretch", key=f"dups_editor_{table}",
+        disabled=["excel_rows", "copies", "example"],
+        column_config={"action": st.column_config.SelectboxColumn("action", options=list(DUP_LABELS), required=True)})
+    if st.button("Apply decisions", key=f"apply_dups_{table}"):
+        ops = []
+        for g, r in zip(groups, edited.to_dict("records")):
+            if DUP_LABELS[r["action"]]:
+                ops += [{"op": "dup_drop", "row": row, "column": "(all columns)"} for row in g["rows"][1:]]
+        if not ops and not dropped:
+            st.info("Nothing to apply: every group is still 'Keep all copies'. "
+                    "Click an action cell and choose another option first.")
+        else:
+            _rebuild(db, table, clean.DUP_ACTIONS, ops)
+            st.session_state["flash"] = "Decisions applied to the cleaned copy. Switch Version to Cleaned to see it."
+            st.rerun()
 
 
 def _preview(df: pd.DataFrame, view: str, report: pd.DataFrame, table: str) -> None:
@@ -192,15 +233,15 @@ def _preview(df: pd.DataFrame, view: str, report: pd.DataFrame, table: str) -> N
 
         number_cols = list(shown.select_dtypes("number").columns)
         styled = shown.style.apply(highlight, axis=1).format("{:g}", subset=number_cols, na_rep="")
-        st.dataframe(styled, use_container_width=True)
+        st.dataframe(styled, width="stretch")
     else:
-        st.dataframe(shown, use_container_width=True)
+        st.dataframe(shown, width="stretch")
 
 
 def _log_section(db: DatabaseManager, table: str) -> None:
     if db.has_cleaned(table):
         with st.expander("Transformation log (everything applied to the cleaned copy)"):
-            st.dataframe(_quoted(db.list_transformations(table)), use_container_width=True, hide_index=True)
+            st.dataframe(_quoted(db.list_transformations(table)), width="stretch", hide_index=True)
 
 
 def _rebuild(db: DatabaseManager, table: str, kinds: set[str], new_ops: list[dict]) -> None:
@@ -247,7 +288,7 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
     if view == "Cleaned":
         st.info("This is the cleaned copy: the table shows violations that remain. "
                 "Switch Version to Original to change decisions.")
-        st.dataframe(report, use_container_width=True, hide_index=True)
+        st.dataframe(report, width="stretch", hide_index=True)
         return
     st.markdown("**Decide what happens to each value.** Nothing changes until you press Apply.")
     st.caption("Click a cell in the **action** column to open its dropdown and choose. "
@@ -262,7 +303,7 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
                      "action": label_of.get(cur["op"], "Keep flagged") if cur else "Keep flagged",
                      "new_value": (cur.get("value") or "") if cur else ""})
     edited = st.data_editor(
-        pd.DataFrame(rows), hide_index=True, use_container_width=True, key=f"rules_editor_{table}",
+        pd.DataFrame(rows), hide_index=True, width="stretch", key=f"rules_editor_{table}",
         disabled=["excel_row", "column", "value", "problem"],
         column_config={"action": st.column_config.SelectboxColumn("action", options=list(RULE_LABELS), required=True),
                        "new_value": st.column_config.TextColumn("new value (only for 'Replace')")})
@@ -310,7 +351,7 @@ def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFram
                      "action": label_of.get(cur["op"], KEEP_BLANK) if cur else KEEP_BLANK,
                      "fill_value": (cur.get("value") or "") if cur else ""})
     edited = st.data_editor(
-        pd.DataFrame(rows), hide_index=True, use_container_width=True, key=f"missing_editor_{table}",
+        pd.DataFrame(rows), hide_index=True, width="stretch", key=f"missing_editor_{table}",
         disabled=["column", "blank_cells"],
         column_config={"action": st.column_config.SelectboxColumn("action", options=list(MISSING_LABELS), required=True),
                        "fill_value": st.column_config.TextColumn("value (only for 'Fill')")})
@@ -370,7 +411,7 @@ def _text_fix_section(db: DatabaseManager, table: str, view: str) -> None:
             if plan.empty:
                 st.info("No changes planned.")
             else:
-                st.dataframe(_quoted(plan), use_container_width=True, hide_index=True)
+                st.dataframe(_quoted(plan), width="stretch", hide_index=True)
                 st.caption(f"{int(plan['rows_affected'].sum())} cell(s) will change in the cleaned copy.")
                 if st.button("✅ Approve and create cleaned table"):
                     _rebuild(db, table, {"replace_text"}, [{"op": "replace_text", **f} for f in fixes])
@@ -388,18 +429,18 @@ def _bin_section(db: DatabaseManager) -> None:
         for name in names:
             c1, c2, c3 = st.columns([4, 1.2, 1.8], vertical_alignment="center")
             c1.write(f"**{name}**")
-            if c2.button("Restore", key=f"restore_{name}", use_container_width=True):
+            if c2.button("Restore", key=f"restore_{name}", width="stretch"):
                 db.restore(name)
                 st.rerun()
-            if c3.button("Delete forever", key=f"purge_{name}", use_container_width=True):
+            if c3.button("Delete forever", key=f"purge_{name}", width="stretch"):
                 _confirm_purge(db, [name])
         st.divider()
         a, b = st.columns(2)
-        if a.button("Restore all", use_container_width=True):
+        if a.button("Restore all", width="stretch"):
             for name in names:
                 db.restore(name)
             st.rerun()
-        if b.button("Empty the bin (delete all forever)", use_container_width=True):
+        if b.button("Empty the bin (delete all forever)", width="stretch"):
             _confirm_purge(db, names)
 
 

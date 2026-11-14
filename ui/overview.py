@@ -17,4 +17,4 @@ def render(db: DatabaseManager) -> None:
     if datasets.empty:
         st.info("Nothing loaded yet. Go to **Data Explorer** to upload a CSV or Excel file.")
     else:
-        st.dataframe(datasets, use_container_width=True, hide_index=True)
+        st.dataframe(datasets, width="stretch", hide_index=True)
