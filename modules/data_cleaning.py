@@ -2,7 +2,9 @@
 The original DataFrame is never modified (the raw table stays as uploaded)."""
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
+from pandas.api.types import is_bool_dtype, is_integer_dtype, is_numeric_dtype
 
 from modules.data_profiling import _normalize, _text_columns
 
@@ -50,3 +52,77 @@ def apply_fixes(df: pd.DataFrame, fixes: list[dict]) -> tuple[pd.DataFrame, pd.D
             cleaned.loc[mask, col] = new
             log.append({"column_name": col, "old_value": old, "new_value": new, "rows_affected": n})
     return cleaned, pd.DataFrame(log, columns=["column_name", "old_value", "new_value", "rows_affected"])
+
+
+# ---- decisions: set a cell blank / replace a value / drop a row ----
+# Each kind of decision has its own action name, so one tab can replace its decisions
+# without erasing the ones made in another tab.
+RULE_ACTIONS = {"rule_blank", "rule_replace", "rule_drop"}
+MISSING_ACTIONS = {"missing_fill", "missing_drop"}
+SET_ACTIONS = {"rule_blank", "rule_replace", "missing_fill"}
+DROP_ACTIONS = {"rule_drop", "missing_drop"}
+LOG_COLUMNS = ["action", "column_name", "excel_row", "old_value", "new_value", "rows_affected"]
+
+
+def apply_operations(df: pd.DataFrame, ops: list[dict]) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Replay decisions on the ORIGINAL table. Operations (dicts):
+      {'op': 'replace_text', 'column', 'old', 'new'}
+      {'op': 'rule_blank' | 'rule_replace' | 'missing_fill', 'row': excel_row, 'column', 'value'}
+      {'op': 'rule_drop' | 'missing_drop', 'row': excel_row, 'column'}
+    'row' is the Excel row number (header = row 1). Returns (cleaned_copy, log).
+    Order: text replacements, then cell changes, then row drops, so row numbers always refer to the original."""
+    text_ops = [{"column": o["column"], "old": o["old"], "new": o["new"]} for o in ops if o["op"] == "replace_text"]
+    cleaned, text_log = apply_fixes(df, text_ops)
+    log = [{"action": "replace_text", "excel_row": None, **r} for r in text_log.to_dict("records")]
+
+    for op in ops:
+        if op["op"] not in SET_ACTIONS:
+            continue
+        col, pos = op["column"], op["row"] - 2
+        if col not in cleaned.columns or not 0 <= pos < len(cleaned):
+            continue
+        new = None if op["op"] == "rule_blank" else op["value"]
+        if is_numeric_dtype(cleaned[col]) and not is_bool_dtype(cleaned[col]):
+            if is_integer_dtype(cleaned[col]):
+                cleaned[col] = cleaned[col].astype("float64")   # integers cannot hold a blank
+            new = None if new is None else float(new)
+        idx = cleaned.index[pos]
+        old = cleaned.at[idx, col]
+        cleaned.at[idx, col] = np.nan if new is None else new
+        log.append({"action": op["op"], "column_name": col, "excel_row": op["row"],
+                    "old_value": None if pd.isna(old) else str(old),
+                    "new_value": None if op["op"] == "rule_blank" else str(op["value"]),
+                    "rows_affected": 1})
+
+    seen, drop_pos = set(), set()
+    for op in ops:
+        if op["op"] in DROP_ACTIONS and 0 <= op["row"] - 2 < len(cleaned):
+            drop_pos.add(op["row"] - 2)
+            key = (op["row"], op["op"], op["column"])
+            if key not in seen:
+                seen.add(key)
+                log.append({"action": op["op"], "column_name": op["column"], "excel_row": op["row"],
+                            "old_value": None, "new_value": None, "rows_affected": 1})
+    if drop_pos:
+        cleaned = cleaned.drop(index=cleaned.index[sorted(drop_pos)]).reset_index(drop=True)
+    return cleaned, pd.DataFrame(log, columns=LOG_COLUMNS)
+
+
+def ops_from_log(log: pd.DataFrame) -> list[dict]:
+    """Rebuild the operations from the stored transformation log (so decisions persist)."""
+    def present(v) -> bool:
+        return v is not None and v == v      # False for None and NaN
+
+    ops = []
+    for r in log.to_dict("records"):
+        action = r.get("action")
+        if not isinstance(action, str):
+            action = "replace_text"           # rows written before decisions existed
+        if action == "replace_text":
+            ops.append({"op": action, "column": r["column_name"], "old": r["old_value"], "new": r["new_value"]})
+        elif action in SET_ACTIONS and present(r.get("excel_row")):
+            ops.append({"op": action, "row": int(r["excel_row"]), "column": r["column_name"],
+                        "value": r.get("new_value") if present(r.get("new_value")) else None})
+        elif action in DROP_ACTIONS and present(r.get("excel_row")):
+            ops.append({"op": action, "row": int(r["excel_row"]), "column": r["column_name"]})
+    return ops
