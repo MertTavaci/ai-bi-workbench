@@ -10,12 +10,14 @@ Layout
 from __future__ import annotations
 
 import threading
+import time
 from pathlib import Path
 
 import duckdb
 import pandas as pd
 
 import config
+from modules.data_ingestion import friendly_column_names
 
 
 def quote_ident(name: str) -> str:
@@ -81,6 +83,12 @@ class DatabaseManager:
                     succeeded   BOOLEAN NOT NULL,
                     duration_ms DOUBLE,
                     executed_at TIMESTAMP DEFAULT current_timestamp
+                )""")
+            self._con.execute(f"""
+                CREATE TABLE IF NOT EXISTS {config.META_SCHEMA}.saved_queries (
+                    name     VARCHAR PRIMARY KEY,
+                    sql_text VARCHAR NOT NULL,
+                    saved_at TIMESTAMP DEFAULT current_timestamp
                 )""")
 
     def close(self) -> None:
@@ -168,8 +176,8 @@ class DatabaseManager:
         if not self.table_exists(table_name):
             raise KeyError(f"Unknown table: {table_name}")
         with self._lock:
-            self._con.execute(f"DROP TABLE {config.RAW_SCHEMA}.{quote_ident(table_name)}")
-            self._con.execute(f"DROP TABLE IF EXISTS {config.CLEAN_SCHEMA}.{quote_ident(table_name)}")
+            self._con.execute(f"DROP TABLE {config.RAW_SCHEMA}.{quote_ident(table_name)} CASCADE")
+            self._con.execute(f"DROP TABLE IF EXISTS {config.CLEAN_SCHEMA}.{quote_ident(table_name)} CASCADE")
             self._con.execute(f"DELETE FROM {config.META_SCHEMA}.transformations WHERE table_name = ?", [table_name])
             self._con.execute(f"DELETE FROM {config.META_SCHEMA}.bin WHERE table_name = ?", [table_name])
             self._con.execute(f"DELETE FROM {config.META_SCHEMA}.datasets WHERE table_name = ?", [table_name])
@@ -188,7 +196,7 @@ class DatabaseManager:
         if not self.table_exists(table_name):
             raise KeyError(f"Unknown table: {table_name}")
         with self._lock:
-            self._con.execute(f"DROP TABLE IF EXISTS {config.CLEAN_SCHEMA}.{quote_ident(table_name)}")
+            self._con.execute(f"DROP TABLE IF EXISTS {config.CLEAN_SCHEMA}.{quote_ident(table_name)} CASCADE")
             self._con.register("_cleaned", cleaned)
             try:
                 self._con.execute(
@@ -221,6 +229,83 @@ class DatabaseManager:
                 f"FROM {config.META_SCHEMA}.transformations WHERE table_name = ? ORDER BY rowid",
                 [table_name],
             ).df()
+
+    # ---- SQL Workbench: friendly views, guarded queries, history, saved queries ----
+    def refresh_sql_views(self) -> pd.DataFrame:
+        """(Re)build one view per dataset in the default schema with SQL-friendly column names.
+        A dataset's view reads its CLEANED copy when one exists; '<name>_original' reads the untouched upload.
+        Returns the mapping: view, source_table, version, original_column, sql_column."""
+        rows: list[dict] = []
+        with self._lock:
+            names = list(self.list_datasets()["table_name"])
+            wanted: set[str] = set()
+            for t in names:
+                original_cols = list(self.get_schema(t)["column_name"])
+                sql_cols = friendly_column_names(original_cols)
+                select_list = ", ".join(f"{quote_ident(o)} AS {quote_ident(a)}" for o, a in zip(original_cols, sql_cols))
+                cleaned = self.has_cleaned(t)
+                targets = [(t, config.CLEAN_SCHEMA if cleaned else config.RAW_SCHEMA)]
+                if cleaned and f"{t}_original" not in names:
+                    targets.append((f"{t}_original", config.RAW_SCHEMA))
+                for view, schema in targets:
+                    wanted.add(view)
+                    self._con.execute(f"CREATE OR REPLACE VIEW main.{quote_ident(view)} AS "
+                                      f"SELECT {select_list} FROM {schema}.{quote_ident(t)}")
+                    version = "cleaned" if schema == config.CLEAN_SCHEMA else "original"
+                    rows += [{"view": view, "source_table": t, "version": version,
+                              "original_column": o, "sql_column": a} for o, a in zip(original_cols, sql_cols)]
+            stale = self._con.execute(
+                "SELECT table_name FROM information_schema.tables WHERE table_catalog = current_database() "
+                "AND table_schema = 'main' AND table_type = 'VIEW'").fetchall()
+            for (name,) in stale:
+                if name not in wanted:
+                    self._con.execute(f"DROP VIEW IF EXISTS main.{quote_ident(name)}")
+        return pd.DataFrame(rows, columns=["view", "source_table", "version", "original_column", "sql_column"])
+
+    def run_select(self, sql: str, max_rows: int = config.SQL_MAX_ROWS) -> tuple[pd.DataFrame, float, bool]:
+        """Run ONE read-only statement. Returns (rows, milliseconds, truncated).
+        Second line of defence: DuckDB's own parser must also classify it as a SELECT."""
+        with self._lock:
+            try:
+                statements = self._con.extract_statements(sql)
+                select_type = duckdb.StatementType.SELECT
+            except AttributeError:
+                statements = None   # older DuckDB without this helper: the SQLGlot check still applies
+            if statements is not None and (len(statements) != 1 or statements[0].type != select_type):
+                raise ValueError("Only a single SELECT statement is allowed.")
+            start = time.perf_counter()
+            df = self._con.execute(sql).df()        # .df() consumes the whole result, freeing the connection
+            elapsed_ms = (time.perf_counter() - start) * 1000
+        return df.head(max_rows), elapsed_ms, len(df) > max_rows
+
+    def log_query(self, sql: str, source: str, succeeded: bool, duration_ms: float | None) -> None:
+        with self._lock:
+            next_id = self._con.execute(
+                f"SELECT coalesce(max(id), 0) + 1 FROM {config.META_SCHEMA}.query_history").fetchall()[0][0]
+            self._con.execute(
+                f"INSERT INTO {config.META_SCHEMA}.query_history (id, sql_text, source, succeeded, duration_ms) "
+                "VALUES (?, ?, ?, ?, ?)", [int(next_id), sql, source, succeeded, duration_ms])
+
+    def list_history(self, limit: int = 25) -> pd.DataFrame:
+        with self._lock:
+            return self._con.execute(
+                f"SELECT id, sql_text, source, succeeded, duration_ms, executed_at "
+                f"FROM {config.META_SCHEMA}.query_history ORDER BY id DESC LIMIT {int(limit)}").df()
+
+    def save_query(self, name: str, sql: str) -> None:
+        with self._lock:
+            self._con.execute(
+                f"INSERT OR REPLACE INTO {config.META_SCHEMA}.saved_queries (name, sql_text) VALUES (?, ?)",
+                [name.strip(), sql])
+
+    def list_saved_queries(self) -> pd.DataFrame:
+        with self._lock:
+            return self._con.execute(
+                f"SELECT name, sql_text, saved_at FROM {config.META_SCHEMA}.saved_queries ORDER BY name").df()
+
+    def delete_saved_query(self, name: str) -> None:
+        with self._lock:
+            self._con.execute(f"DELETE FROM {config.META_SCHEMA}.saved_queries WHERE name = ?", [name])
 
     def get_schema(self, table_name: str) -> pd.DataFrame:
         """Column names and DuckDB types, as the database sees them."""

@@ -24,3 +24,4 @@ CSV_ENCODINGS = ("utf-8-sig", "cp1254", "latin-1")
 RAW_SCHEMA = "raw"
 META_SCHEMA = "meta"
 CLEAN_SCHEMA = "clean"   # cleaned copies of raw tables (the raw schema is never modified)
+SQL_MAX_ROWS = 1000      # the SQL Workbench shows at most this many result rows

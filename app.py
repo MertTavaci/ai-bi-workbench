@@ -2,7 +2,7 @@
 import streamlit as st
 
 from modules.database_manager import DatabaseManager
-from ui import data_explorer, overview
+from ui import data_explorer, overview, sql_workbench
 
 st.set_page_config(page_title="BI Workbench", page_icon="📊", layout="wide")
 
@@ -26,10 +26,11 @@ def get_db() -> DatabaseManager:
 PAGES = {
     "Overview": overview.render,
     "Data Explorer": data_explorer.render,
+    "SQL Workbench": sql_workbench.render,
 }
 
 db = get_db()
 st.sidebar.title("📊 BI Workbench")
 page = st.sidebar.radio("Navigate", list(PAGES), label_visibility="collapsed")
-st.sidebar.caption("Phase 1: ingestion and profiling")
+st.sidebar.caption("Phases 1-2: data prep and SQL")
 PAGES[page](db)
