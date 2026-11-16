@@ -6,7 +6,8 @@ from modules import data_cleaning as clean
 from modules import data_profiling as prof
 from modules.data_ingestion import IngestionError, ingest_file
 from modules.database_manager import DatabaseManager
-from modules.validation import RULES, validate
+from modules.validation import (EDITOR_COLUMNS, RULE_ALLOWED, RULE_NUMBER, RULES as EXAMPLE_RULES,
+                                rules_from_rows, rules_to_rows, validate)
 
 
 @st.dialog("Move to bin?")
@@ -85,7 +86,8 @@ def _inspect_section(db: DatabaseManager) -> None:
     cols[4].metric("Memory", f"{s['memory_mb']} MB")
 
     # Only rules whose column exists in this table apply; nothing is changed or deleted by checking.
-    applicable = {c: r for c, r in RULES.items() if c in df.columns}
+    rules = db.get_rules(table)
+    applicable = {c: r for c, r in rules.items() if c in df.columns}
     report = validate(df, applicable) if applicable else pd.DataFrame()
 
     t_prev, t_cols, t_missing, t_dups, t_out, t_stats, t_rules, t_text = st.tabs(
@@ -132,21 +134,21 @@ def _inspect_section(db: DatabaseManager) -> None:
         stats = prof.numeric_stats(df)
         st.dataframe(stats, width="stretch") if not stats.empty else st.info("No numeric columns.")
     with t_rules:
+        _rules_editor(db, table, df)
         if not applicable:
-            st.info("No validity rules match this table's columns (rules live in modules/validation.py).")
+            st.info("No rules saved for this table yet. Add some above to check its values.")
+        elif report.empty:
+            st.success(f"All values follow the {len(applicable)} rule(s) saved for this table.")
         else:
-            if report.empty:
-                st.success(f"All values follow the {len(applicable)} rules that apply to this table.")
-            else:
-                st.warning(f"{len(report)} rule violation(s). Row numbers match Excel (header = row 1). "
-                           "Blank cells are not checked here; see Missing values.")
-                _rules_section(db, table, view, report)
+            st.warning(f"{len(report)} rule violation(s). Row numbers match Excel (header = row 1). "
+                       "Blank cells are not checked here; see Missing values.")
+            _rules_section(db, table, view, report, applicable)
     with t_text:
         variants, spaces = prof.find_text_variants(df), prof.find_extra_spaces(df)
         if variants.empty and spaces.empty:
             st.success("No spelling variants or extra spaces found in text columns.")
         if not variants.empty:
-            st.warning("These values differ only by case or spaces, so GROUP BY and Power BI would treat "
+            st.warning("These values differ only by case, spaces or accents, so GROUP BY and Power BI would treat "
                        "them as different categories. Quotes show the exact text, including spaces.")
             st.dataframe(variants, width="stretch", hide_index=True)
         if not spaces.empty:
@@ -164,6 +166,38 @@ def _quoted(df):
         if c in out:
             out[c] = out[c].map(lambda v: "(blank)" if pd.isna(v) else repr(v))
     return out
+
+
+def _rules_editor(db: DatabaseManager, table: str, df: pd.DataFrame) -> None:
+    """Rules are data, not code: a company defines what is valid for its own columns, saved per table."""
+    rules = db.get_rules(table)
+    example = {c: r for c, r in EXAMPLE_RULES.items() if c in df.columns}
+    with st.expander(f"Rules for this table ({len(rules)})", expanded=not rules):
+        st.caption("A rule says what a column may contain. **Number range**: values must lie between min and max. "
+                   "**Allowed values**: a comma-separated list (exact spelling). Blank cells are not checked. "
+                   "Use the + row at the bottom to add a rule.")
+        if not rules and example and st.button(f"Use the {len(example)} example survey rules that match this table",
+                                               key=f"example_rules_{table}"):
+            db.save_rules(table, example)
+            st.rerun()
+        edited = st.data_editor(
+            pd.DataFrame(rules_to_rows(rules), columns=EDITOR_COLUMNS), num_rows="dynamic", hide_index=True,
+            width="stretch", key=f"rules_editor_cfg_{table}",
+            column_config={
+                "column": st.column_config.SelectboxColumn("column", options=list(df.columns), required=True),
+                "rule": st.column_config.SelectboxColumn("rule", options=[RULE_NUMBER, RULE_ALLOWED], required=True),
+                "min": st.column_config.NumberColumn("min"),
+                "max": st.column_config.NumberColumn("max"),
+                "allowed values": st.column_config.TextColumn("allowed values (comma-separated)")})
+        if st.button("Save rules", key=f"save_rules_{table}"):
+            new_rules, errors = rules_from_rows(edited.to_dict("records"), list(df.columns))
+            if errors:
+                for e in errors:
+                    st.error(e)
+            else:
+                db.save_rules(table, new_rules)
+                st.session_state["flash"] = f"Saved {len(new_rules)} rule(s) for this table."
+                st.rerun()
 
 
 KEEP_ALL = "Keep all copies (flagged)"
@@ -258,12 +292,12 @@ def _existing_ops(db: DatabaseManager, table: str) -> list[dict]:
     return clean.ops_from_log(db.list_transformations(table)) if db.has_cleaned(table) else []
 
 
-def _check_replacement(column: str, value: str, numeric: bool = False) -> tuple[str | None, str]:
+def _check_replacement(column: str, value: str, rules: dict, numeric: bool = False) -> tuple[str | None, str]:
     """A replacement must itself satisfy the column's rule. Returns (error or None, normalized value)."""
     value = (value or "").strip()
     if not value:
         return "enter a value", value
-    rule = RULES.get(column)
+    rule = rules.get(column)
     if (rule and rule["type"] == "range") or numeric:
         try:
             x = float(value.replace(",", "."))          # Turkish decimal comma
@@ -284,7 +318,7 @@ MISSING_LABELS = {KEEP_BLANK: None, "Fill with a value": "missing_fill",
                   "Drop rows with a blank here": "missing_drop"}
 
 
-def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFrame) -> None:
+def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFrame, rules: dict) -> None:
     if view == "Cleaned":
         st.info("This is the cleaned copy: the table shows violations that remain. "
                 "Switch Version to Original to change decisions.")
@@ -315,7 +349,7 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
                 continue
             op = {"op": code, "row": int(r["excel_row"]), "column": r["column"]}
             if code == "rule_replace":
-                err, value = _check_replacement(r["column"], r["new_value"])
+                err, value = _check_replacement(r["column"], r["new_value"], rules)
                 if err:
                     errors.append(f"Row {r['excel_row']} ({r['column']}): {err}")
                     continue
@@ -364,7 +398,7 @@ def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFram
             col, value = r["column"], None
             if code == "missing_fill":
                 numeric = pd.api.types.is_numeric_dtype(df[col])
-                err, value = _check_replacement(col, r["fill_value"], numeric=numeric)
+                err, value = _check_replacement(col, r["fill_value"], db.get_rules(table), numeric=numeric)
                 if err:
                     errors.append(f"{col}: {err}")
                     continue
@@ -396,11 +430,19 @@ def _text_fix_section(db: DatabaseManager, table: str, view: str) -> None:
             st.caption("Choose which spelling to keep for each group. Your original table is never changed: "
                        "approving creates a separate cleaned copy and a log of every change.")
             fixes = []
+            rules = db.get_rules(table)
             for i, g in enumerate(groups):
                 counts = dict(g["variants"])
-                keep = st.selectbox(f"**{g['column']}**: which spelling should be kept?", list(counts),
-                                    key=f"keep_{table}_{i}",
-                                    format_func=lambda v, c=counts: f"{v!r}  ({c[v]} rows)")
+                options = list(counts)
+                # If the table has an 'allowed values' rule for this column, the correct spelling is known:
+                # preselect it instead of guessing that the most frequent spelling is the right one.
+                allowed = rules.get(g["column"], {}).get("values", [])
+                preferred = [v for v in options if v in allowed]
+                keep = st.selectbox(
+                    f"**{g['column']}**: which spelling should be kept?", options,
+                    index=options.index(preferred[0]) if preferred else 0, key=f"keep_{table}_{i}",
+                    format_func=lambda v, c=counts, a=allowed: f"{v!r}  ({c[v]} rows)"
+                                                               + ("  ✔ in your allowed list" if v in a else ""))
                 fixes += [{"column": g["column"], "old": v, "new": keep} for v in counts if v != keep]
             if trims:
                 if st.checkbox(f"Also trim extra spaces in {len(trims)} other value(s) with no clean twin",

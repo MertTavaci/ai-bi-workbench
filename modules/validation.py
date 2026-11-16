@@ -5,7 +5,8 @@ The check only REPORTS violations. It never changes or deletes data.
 import numpy as np
 import pandas as pd
 
-
+# EXAMPLE rules for the NPS survey file. Real rules are saved per table in the database
+# (Rules check tab); the app offers these as a one-click starting point.
 RULES = {
     "Memnuniyet (1-5)": {"type": "range", "min": 1, "max": 5},
     "Tavsiye (0-10)": {"type": "range", "min": 0, "max": 10},
@@ -56,3 +57,69 @@ def validate(df: pd.DataFrame, rules: dict = RULES) -> pd.DataFrame:
         return pd.DataFrame(columns=REPORT_COLUMNS)
     report = pd.concat(found, ignore_index=True)
     return report.sort_values(["excel_row", "column"], na_position="first").reset_index(drop=True)[REPORT_COLUMNS]
+
+
+# ---- rules editor helpers (pure functions, easy to test) ----
+RULE_NUMBER = "Number range"
+RULE_ALLOWED = "Allowed values"
+EDITOR_COLUMNS = ["column", "rule", "min", "max", "allowed values"]
+
+
+def _blank(v) -> bool:
+    return v is None or (isinstance(v, float) and v != v) or (isinstance(v, str) and not v.strip())
+
+
+def _num(x) -> int | float:
+    x = float(x)
+    return int(x) if x.is_integer() else x      # show 1 instead of 1.0 in messages
+
+
+def rules_to_rows(rules: dict) -> list[dict]:
+    rows = []
+    for col, r in rules.items():
+        if r["type"] == "range":
+            rows.append({"column": col, "rule": RULE_NUMBER, "min": r["min"], "max": r["max"], "allowed values": None})
+        else:
+            rows.append({"column": col, "rule": RULE_ALLOWED, "min": None, "max": None,
+                         "allowed values": ", ".join(r["values"])})
+    return rows
+
+
+def rules_from_rows(rows: list[dict], columns: list[str]) -> tuple[dict, list[str]]:
+    """Turn the editor's rows into a rules dict. Returns (rules, error messages)."""
+    rules: dict = {}
+    errors: list[str] = []
+    for i, r in enumerate(rows, start=1):
+        if all(_blank(r.get(k)) for k in EDITOR_COLUMNS):
+            continue                                              # an empty row is ignored
+        col, kind = r.get("column"), r.get("rule")
+        if _blank(col):
+            errors.append(f"Row {i}: choose a column.")
+        elif col not in columns:
+            errors.append(f"Row {i}: '{col}' is not a column of this table.")
+        elif col in rules:
+            errors.append(f"'{col}' appears twice: one rule per column.")
+        elif kind == RULE_NUMBER:
+            lo, hi = r.get("min"), r.get("max")
+            if _blank(lo) or _blank(hi):
+                errors.append(f"{col}: enter both a minimum and a maximum.")
+                continue
+            try:
+                lo, hi = _num(lo), _num(hi)
+            except (TypeError, ValueError):
+                errors.append(f"{col}: minimum and maximum must be numbers.")
+                continue
+            if lo > hi:
+                errors.append(f"{col}: the minimum is larger than the maximum.")
+                continue
+            rules[col] = {"type": "range", "min": lo, "max": hi}
+        elif kind == RULE_ALLOWED:
+            raw = r.get("allowed values")
+            values = [v.strip() for v in str(raw).split(",") if v.strip()] if not _blank(raw) else []
+            if not values:
+                errors.append(f"{col}: list at least one allowed value, separated by commas.")
+                continue
+            rules[col] = {"type": "allowed", "values": list(dict.fromkeys(values))}
+        else:
+            errors.append(f"{col}: choose a rule type.")
+    return rules, errors
