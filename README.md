@@ -60,3 +60,4 @@ and `meta` (catalogue, transformation log, query history, saved queries).
 
 ## License
 Copyright (c) 2026 Mert Tavacı. All rights reserved.
+<img width="1917" height="916" alt="image" src="https://github.com/user-attachments/assets/d5f40108-a08b-4265-acc7-44f04a9033fe" />
