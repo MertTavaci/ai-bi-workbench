@@ -6,6 +6,8 @@ millions of rows, the same metrics can be computed in SQL (DuckDB has SUMMARIZE)
 """
 from __future__ import annotations
 
+import unicodedata
+
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_numeric_dtype, is_object_dtype, is_string_dtype
 
@@ -91,10 +93,14 @@ def outlier_summary(df: pd.DataFrame, k: float = IQR_MULTIPLIER) -> pd.DataFrame
 
 # ---- text consistency ----
 def _normalize(text: str) -> str:
-    """Grouping key for text: trim, collapse inner spaces, ignore case.
-    Turkish I/İ/ı all map to 'i' so 'ISTANBUL', 'İstanbul' and 'istanbul' group together."""
+    """Grouping key for text: trim, collapse inner spaces, ignore case AND accents.
+    Turkish I/İ/ı all map to 'i' and ş, ğ, ç, ö, ü lose their marks, so 'Eskişehir' and 'Eskisehir',
+    or 'ISTANBUL', 'İstanbul' and 'istanbul', land in the same group. Groups are only SUGGESTIONS:
+    a person decides which spelling to keep."""
     text = " ".join(text.split())  # split() also handles non-breaking spaces
-    return text.replace("İ", "i").replace("I", "i").replace("ı", "i").lower()
+    text = text.replace("İ", "i").replace("I", "i").replace("ı", "i").lower()
+    text = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in text if not unicodedata.combining(c))
 
 
 def _text_columns(df: pd.DataFrame) -> list[str]:
@@ -102,7 +108,7 @@ def _text_columns(df: pd.DataFrame) -> list[str]:
 
 
 def find_text_variants(df: pd.DataFrame) -> pd.DataFrame:
-    """Values that differ only by case or extra spaces ('Antalya ' vs 'Antalya').
+    """Values that differ only by case, spaces or accents ('Antalya ' vs 'Antalya', 'Eskisehir' vs 'Eskişehir').
     These look like separate categories to GROUP BY and to Power BI."""
     rows = []
     for col in _text_columns(df):

@@ -1,0 +1,44 @@
+import pandas as pd
+
+from modules.validation import RULE_ALLOWED, RULE_NUMBER, rules_from_rows, rules_to_rows, validate
+
+COLS = ["sat", "answer"]
+NAN = float("nan")
+
+
+def test_rows_to_rules_and_back():
+    rows = [{"column": "sat", "rule": RULE_NUMBER, "min": 1.0, "max": 5.0, "allowed values": None},
+            {"column": "answer", "rule": RULE_ALLOWED, "min": NAN, "max": NAN, "allowed values": "Evet, Hayır, Evet"}]
+    rules, errors = rules_from_rows(rows, COLS)
+    assert errors == []
+    assert rules == {"sat": {"type": "range", "min": 1, "max": 5},
+                     "answer": {"type": "allowed", "values": ["Evet", "Hayır"]}}   # duplicates removed
+    back = rules_to_rows(rules)
+    assert back[0]["min"] == 1 and back[1]["allowed values"] == "Evet, Hayır"
+
+
+def test_each_mistake_gets_its_own_message():
+    bad = [
+        {"column": "sat", "rule": RULE_NUMBER, "min": 5, "max": 1, "allowed values": None},        # min > max
+        {"column": "sat", "rule": RULE_NUMBER, "min": 1, "max": None, "allowed values": None},     # no max
+        {"column": "answer", "rule": RULE_ALLOWED, "min": None, "max": None, "allowed values": " , "},
+        {"column": "nope", "rule": RULE_NUMBER, "min": 1, "max": 2, "allowed values": None},       # unknown column
+        {"column": "sat", "rule": None, "min": None, "max": None, "allowed values": None},         # no type
+    ]
+    for row in bad:
+        rules, errors = rules_from_rows([row], COLS)
+        assert rules == {} and len(errors) == 1
+
+
+def test_duplicate_column_and_empty_rows():
+    ok = {"column": "sat", "rule": RULE_NUMBER, "min": 1, "max": 5, "allowed values": None}
+    empty = {"column": None, "rule": None, "min": NAN, "max": NAN, "allowed values": ""}
+    rules, errors = rules_from_rows([ok, empty, ok], COLS)
+    assert list(rules) == ["sat"] and len(errors) == 1
+
+
+def test_saved_style_rules_work_with_validate_and_show_clean_numbers():
+    rules, _ = rules_from_rows([{"column": "sat", "rule": RULE_NUMBER, "min": 1.0, "max": 5.0,
+                                 "allowed values": None}], COLS)
+    report = validate(pd.DataFrame({"sat": [3.0, 99.0, None]}), rules)
+    assert report.loc[0, "excel_row"] == 3 and report.loc[0, "rule_broken"] == "outside 1 to 5"

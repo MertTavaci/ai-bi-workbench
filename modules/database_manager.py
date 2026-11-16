@@ -9,6 +9,7 @@ Layout
 """
 from __future__ import annotations
 
+import json
 import threading
 import time
 from pathlib import Path
@@ -83,6 +84,15 @@ class DatabaseManager:
                     succeeded   BOOLEAN NOT NULL,
                     duration_ms DOUBLE,
                     executed_at TIMESTAMP DEFAULT current_timestamp
+                )""")
+            self._con.execute(f"""
+                CREATE TABLE IF NOT EXISTS {config.META_SCHEMA}.validity_rules (
+                    table_name     VARCHAR NOT NULL,
+                    column_name    VARCHAR NOT NULL,
+                    rule_type      VARCHAR NOT NULL,     -- 'range' or 'allowed'
+                    min_value      DOUBLE,
+                    max_value      DOUBLE,
+                    allowed_values VARCHAR               -- JSON list
                 )""")
             self._con.execute(f"""
                 CREATE TABLE IF NOT EXISTS {config.META_SCHEMA}.saved_queries (
@@ -179,6 +189,7 @@ class DatabaseManager:
             self._con.execute(f"DROP TABLE {config.RAW_SCHEMA}.{quote_ident(table_name)} CASCADE")
             self._con.execute(f"DROP TABLE IF EXISTS {config.CLEAN_SCHEMA}.{quote_ident(table_name)} CASCADE")
             self._con.execute(f"DELETE FROM {config.META_SCHEMA}.transformations WHERE table_name = ?", [table_name])
+            self._con.execute(f"DELETE FROM {config.META_SCHEMA}.validity_rules WHERE table_name = ?", [table_name])
             self._con.execute(f"DELETE FROM {config.META_SCHEMA}.bin WHERE table_name = ?", [table_name])
             self._con.execute(f"DELETE FROM {config.META_SCHEMA}.datasets WHERE table_name = ?", [table_name])
 
@@ -229,6 +240,32 @@ class DatabaseManager:
                 f"FROM {config.META_SCHEMA}.transformations WHERE table_name = ? ORDER BY rowid",
                 [table_name],
             ).df()
+
+    # ---- validity rules, saved per table ----
+    def save_rules(self, table_name: str, rules: dict) -> None:
+        """Replace all rules of a table. rules: {column: {'type': 'range', 'min', 'max'} | {'type': 'allowed', 'values'}}"""
+        with self._lock:
+            self._con.execute(f"DELETE FROM {config.META_SCHEMA}.validity_rules WHERE table_name = ?", [table_name])
+            for col, r in rules.items():
+                self._con.execute(
+                    f"INSERT INTO {config.META_SCHEMA}.validity_rules "
+                    "(table_name, column_name, rule_type, min_value, max_value, allowed_values) VALUES (?, ?, ?, ?, ?, ?)",
+                    [table_name, col, r["type"], r.get("min"), r.get("max"),
+                     json.dumps(r["values"], ensure_ascii=False) if r["type"] == "allowed" else None])
+
+    def get_rules(self, table_name: str) -> dict:
+        with self._lock:
+            rows = self._con.execute(
+                f"SELECT column_name, rule_type, min_value, max_value, allowed_values "
+                f"FROM {config.META_SCHEMA}.validity_rules WHERE table_name = ? ORDER BY column_name",
+                [table_name]).fetchall()
+        def num(x):
+            return int(x) if float(x).is_integer() else float(x)
+        rules = {}
+        for col, kind, lo, hi, allowed in rows:
+            rules[col] = ({"type": "range", "min": num(lo), "max": num(hi)} if kind == "range"
+                          else {"type": "allowed", "values": json.loads(allowed)})
+        return rules
 
     # ---- SQL Workbench: friendly views, guarded queries, history, saved queries ----
     def refresh_sql_views(self) -> pd.DataFrame:

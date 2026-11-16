@@ -63,3 +63,10 @@ def test_extra_spaces_found_even_without_a_clean_twin():
     df = pd.DataFrame({"c": ["x ", "y", " z"], "n": [1, 2, 3]})
     e = p.find_extra_spaces(df)
     assert e.loc[0, "values_with_extra_spaces"] == 2 and len(e) == 1
+
+
+def test_text_variants_ignore_accents_and_turkish_i():
+    df = pd.DataFrame({"city": ["Eskişehir", "Eskisehir", "Eskişehir", "İzmir", "Izmir", "izmir", "Bursa"]})
+    v = p.find_text_variants(df)
+    assert len(v) == 2                                   # Eskişehir group and İzmir group; Bursa has no twin
+    assert sorted(v["rows_to_fix"]) == [1, 2]

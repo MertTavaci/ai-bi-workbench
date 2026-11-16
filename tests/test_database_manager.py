@@ -97,3 +97,16 @@ def test_decision_log_columns_roundtrip(db):
     db.save_cleaned("t", pd.DataFrame({"sat": [4.0, None]}), log)
     out = db.list_transformations("t")
     assert out.loc[0, "action"] == "rule_blank" and out.loc[0, "excel_row"] == 3
+
+
+def test_rules_are_saved_per_table_and_deleted_with_it(db):
+    df = pd.DataFrame({"x": [1], "y": ["a"]})
+    db.load_dataframe(df, "a", "a.csv")
+    db.load_dataframe(df, "b", "b.csv")
+    rules = {"x": {"type": "range", "min": 1, "max": 5}, "y": {"type": "allowed", "values": ["Evet", "Hayır"]}}
+    db.save_rules("a", rules)
+    assert db.get_rules("a") == rules and db.get_rules("b") == {}
+    db.save_rules("a", {"x": {"type": "range", "min": 0, "max": 10}})        # saving replaces the old set
+    assert db.get_rules("a") == {"x": {"type": "range", "min": 0, "max": 10}}
+    db.delete_dataset("a")
+    assert db.get_rules("a") == {}
