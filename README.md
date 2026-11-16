@@ -32,6 +32,9 @@ Power BI export are planned (see Roadmap) and are not implemented yet.
 - Validate before executing SQL, and never invent analytical results
 - Logic lives in `modules/` (no Streamlit imports, unit-tested); `ui/` stays thin
 
+ Validity rules (number ranges, allowed values) are configured per table inside the app, not hardcoded
+- The text check ignores case, spaces and accents (Eskişehir / Eskisehir, ISTANBUL / İstanbul)
+
 ## Structure
     app.py            Streamlit entry point
     config.py         settings
@@ -51,6 +54,17 @@ and `meta` (catalogue, transformation log, query history, saved queries).
 
 ## Test
     python -m pytest -v
+
+## Known limitations
+- The text check finds spelling variants (case, spaces, accents). It does not detect real typos
+  (Istnbul) or synonyms (Online vs Internet); those need a person or AI assistance.
+- Dates stored as text are not flagged or converted yet.
+- Warnings about values changed while loading appear only at upload time.
+- Rules cover number ranges and allowed lists; there are no rules that compare columns.
+- Duplicate detection finds fully identical rows only.
+- SQL results are capped at 1,000 rows. Built for single-user local use.
+- AI features, data modeling, DAX and Power BI exports are not built yet (see Roadmap).
+
 
 ## Roadmap
 3. Claude API: schema-aware text-to-SQL with validation and user approval before execution
