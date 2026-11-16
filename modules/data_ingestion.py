@@ -46,6 +46,21 @@ def sanitize_identifier(text: str, fallback: str = "table") -> str:
     return text
 
 
+def friendly_column_names(columns) -> list[str]:
+    """SQL-friendly aliases: 'Memnuniyet (1-5)' -> 'memnuniyet_1_5', 'Şehir' -> 'sehir'.
+    Always unique, so two columns can never end up with the same alias."""
+    result, seen = [], set()
+    for i, col in enumerate(columns):
+        base = sanitize_identifier(str(col), f"column_{i + 1}")
+        name, n = base, 1
+        while name in seen:
+            n += 1
+            name = f"{base}_{n}"
+        seen.add(name)
+        result.append(name)
+    return result
+
+
 def make_columns_unique(columns) -> tuple[list[str], list[str]]:
     """DuckDB identifiers are case-insensitive, so 'Name' and 'name' collide.
     Rename only when needed and report it. Returns (new_columns, notes)."""

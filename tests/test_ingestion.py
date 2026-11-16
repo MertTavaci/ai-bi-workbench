@@ -86,3 +86,11 @@ def test_csv_numbers_are_not_flagged_but_na_is():
     [t] = ingest_file("c.csv", b"a,b\n5,N/A\n3,ok\n")
     assert not any("converted" in w for w in t.warnings)
     assert any("'b'" in w and "read as blank" in w for w in t.warnings)
+
+
+def test_friendly_column_names():
+    from modules.data_ingestion import friendly_column_names
+    assert friendly_column_names(["Memnuniyet (1-5)", "Şehir", "Yaş grubu", "Tekrar alım niyeti"]) == [
+        "memnuniyet_1_5", "sehir", "yas_grubu", "tekrar_alim_niyeti"]
+    assert friendly_column_names(["A b", "a_b", "A-B"]) == ["a_b", "a_b_2", "a_b_3"]
+    assert friendly_column_names(["!!!"]) == ["column_1"]
