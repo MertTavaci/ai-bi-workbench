@@ -1,12 +1,54 @@
 import streamlit as st
 
-from modules import sql_engine
+from modules import ai_assistant, sql_engine
 from modules.database_manager import DatabaseManager
+from modules.sql_validator import validate_sql
 
 
 def _load(sql: str) -> None:
     """Button callback: put a query into the editor. (Widget state may only be changed in a callback.)"""
     st.session_state["sql_text"] = sql
+
+
+def _generate(db: DatabaseManager) -> None:
+    """Button callback: ask the AI and put its SQL in the editor for REVIEW. Nothing is executed here."""
+    schema = ai_assistant.schema_overview(db, include_values=st.session_state.get("ai_values", True))
+    result = ai_assistant.ask_for_sql(st.session_state.get("ai_question", ""), schema)
+    st.session_state["ai_result"] = result
+    if result.sql:
+        st.session_state["sql_text"] = result.sql
+        st.session_state["ai_sql"] = result.sql
+
+
+def _ai_section(db: DatabaseManager, allowed: set[str]) -> None:
+    with st.expander("Ask in plain English (AI, optional)", expanded=False):
+        if not ai_assistant.is_configured():
+            st.info(ai_assistant.unavailable_reason() + " Everything else in the app works without it.")
+            return
+        st.text_input("Your question", key="ai_question",
+                      placeholder="for example: which city has the highest average satisfaction?")
+        st.checkbox("Include category values (like city names) so the AI spells them correctly",
+                    key="ai_values", value=True,
+                    help="Only distinct values of small text columns are sent. No individual rows are ever sent.")
+        st.button("Generate SQL", on_click=_generate, args=(db,))
+        result = st.session_state.get("ai_result")
+        if result is None:
+            return
+        if result.error:
+            st.error(result.error)
+            return
+        if result.explanation:
+            st.markdown(result.explanation)
+        if result.sql:
+            check = validate_sql(result.sql, allowed)
+            if check.ok:
+                st.success("Passed the safety check. The SQL is in the editor below: read it, then press Run.")
+            else:
+                st.error(f"Blocked by the safety check: {check.error} "
+                         "The SQL is in the editor for you to read, but it will not run.")
+        with st.expander("What was sent to the AI"):
+            st.code(result.prompt)
+            st.caption(f"Model: {ai_assistant.AI_MODEL}. The AI never sees your rows, only this structure.")
 
 
 def render(db: DatabaseManager) -> None:
@@ -22,6 +64,8 @@ def render(db: DatabaseManager) -> None:
                    "untouched upload. Only SELECT queries are allowed.")
         st.dataframe(mapping.rename(columns={"view": "table to use in SQL"}), hide_index=True, width="stretch")
 
+    _ai_section(db, set(mapping["view"]))
+
     first_table = mapping["view"].iloc[0]
     if "sql_text" not in st.session_state:
         st.session_state["sql_text"] = f"SELECT *\nFROM {first_table}\nLIMIT 10"
@@ -29,8 +73,11 @@ def render(db: DatabaseManager) -> None:
 
     run, save_name, save = st.columns([1, 3, 1], vertical_alignment="bottom")
     if run.button("▶ Run query", width="stretch"):
-        st.session_state["last_result"] = sql_engine.run_user_query(db, st.session_state["sql_text"])
-    name = save_name.text_input("Save this query as", key="save_name", placeholder="for example: average satisfaction by city")
+        sql_now = st.session_state["sql_text"]
+        source = "ai" if sql_now == st.session_state.get("ai_sql") else "manual"   # unchanged AI SQL is logged as 'ai'
+        st.session_state["last_result"] = sql_engine.run_user_query(db, sql_now, source=source)
+    name = save_name.text_input("Save this query as", key="save_name",
+                                placeholder="for example: average satisfaction by city")
     if save.button("💾 Save", width="stretch"):
         if name.strip() and st.session_state["sql_text"].strip():
             db.save_query(name, st.session_state["sql_text"])
