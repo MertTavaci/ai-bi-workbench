@@ -5,6 +5,14 @@ from modules import dax_generator, powerbi_export
 from modules.database_manager import DatabaseManager
 
 
+@st.cache_data(max_entries=4, show_spinner="Building the package...")
+def _package(df: pd.DataFrame, table: str, rules: dict, log: pd.DataFrame, names: tuple, version: str) -> bytes:
+    """Writing CSV + Parquet + zip is the slow part of this page; Streamlit reruns the page on every click,
+    so the package is rebuilt only when the data, the rules, the log or the chosen measures change."""
+    measures = dax_generator.with_dependencies(dax_generator.generate_measures(df, table, rules), list(names))
+    return powerbi_export.build_export_package(df, table, rules, log, measures, version=version)
+
+
 def render(db: DatabaseManager) -> None:
     st.title("Power BI")
     datasets = db.list_datasets()
@@ -42,7 +50,7 @@ def render(db: DatabaseManager) -> None:
     if added:
         st.info("Also included because the chosen measures depend on them: " + ", ".join(added))
 
-    package = powerbi_export.build_export_package(df, table, rules, log, included, version=version.lower())
+    package = _package(df, table, rules, log, tuple(m.name for m in included), version.lower())
     st.subheader("Download")
     st.download_button("⬇ Download Power BI package (.zip)", data=package, file_name=f"{table}_powerbi.zip",
                        mime="application/zip")
