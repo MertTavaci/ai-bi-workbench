@@ -72,7 +72,7 @@ def test_unconfigured_app_reports_why_instead_of_crashing():
 
 
 def test_ai_written_destructive_sql_is_stopped_by_the_validator():
-    from modules.sql_validator import validate_sql          # imported here: needs sqlglot
+    from modules.sql_validator import validate_sql  # imported here: needs sqlglot
     r = ai.ask_for_sql("clean up", SCHEMA, client=FakeClient("```sql\nDELETE FROM survey\n```"))
     assert r.sql == "DELETE FROM survey"
     assert not validate_sql(r.sql, {"survey"}).ok
