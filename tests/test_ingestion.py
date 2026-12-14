@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from modules.data_ingestion import IngestionError, ingest_file, make_columns_unique, sanitize_identifier
+from modules.database_manager import DatabaseManager
 from modules.validation import validate
 
 
@@ -125,3 +126,22 @@ def test_streamlit_upload_limit_matches_config():
     import config
     toml = tomllib.loads((pathlib.Path(config.BASE_DIR) / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
     assert toml["server"]["maxUploadSize"] == config.MAX_UPLOAD_MB
+
+
+@pytest.mark.parametrize("data", [b"\nid,score\n1,3\n2,4\n",            # blank line before the header
+                                  b"id,score\r\n1,3\r\n2,4\r\n\r\n",     # trailing blank line (very common)
+                                  b"id,score\n1,3\n2,4\n   \n"],          # whitespace-only line
+                         ids=["leading", "trailing", "whitespace"])
+def test_blank_lines_at_the_edges_do_not_change_the_table(data):
+    t = ingest_file("x.csv", data)[0]
+    assert len(t.df) == 2 and t.df["id"].tolist() == [1, 2]
+    assert pd.api.types.is_integer_dtype(t.df["id"]) and pd.api.types.is_integer_dtype(t.df["score"])
+
+
+def test_a_blank_line_inside_keeps_whole_numbers_whole():
+    t = ingest_file("x.csv", b"id,score\n1,3\n\n2,4\n")[0]
+    assert pd.api.types.is_integer_dtype(t.df["id"])                  # nullable Int64, not float 1.0
+    assert t.df["id"].isna().tolist() == [False, True, False]
+    db = DatabaseManager(":memory:")
+    db.load_dataframe(t.df, "x", "x.csv")
+    assert db.get_schema("x")["data_type"].tolist() == ["BIGINT", "BIGINT"]
