@@ -98,11 +98,11 @@ def _inspect_section(db: DatabaseManager) -> None:
         _preview(df, view, report, table)
         st.caption("Stored types in the database:")
         st.dataframe(db.get_schema(table), width="stretch", hide_index=True)
+    profile = prof.profile_columns(df)              # used by two tabs: compute once per run
     with t_cols:
-        st.dataframe(prof.profile_columns(df), width="stretch", hide_index=True)
+        st.dataframe(profile, width="stretch", hide_index=True)
     with t_missing:
-        p = prof.profile_columns(df)
-        p = p[p["missing"] > 0].sort_values("missing", ascending=False)
+        p = profile[profile["missing"] > 0].sort_values("missing", ascending=False)
         if p.empty:
             st.success("No missing values.")
         else:

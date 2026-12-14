@@ -14,7 +14,6 @@ from pandas.api.types import is_bool_dtype, is_datetime64_any_dtype, is_float_dt
 
 from modules.dax_generator import Measure, format_dax_file, is_iso_date_column
 
-
 # ---------- Power Query (M) ----------
 DATE_ONLY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
