@@ -10,3 +10,61 @@ def test_replacement_numbers_are_written_without_a_trailing_zero():
     assert _check_replacement("x", " 7 ", {}, numeric=True) == (None, "7")
     assert _check_replacement("puan", "9", RANGE)[0] == "must be between 1 and 5"
     assert _check_replacement("puan", "abc", RANGE)[0] == "must be a number"
+
+
+# ---------- smoke tests: every page renders without an exception ----------
+import pytest  # noqa: E402
+import streamlit as st  # noqa: E402
+from streamlit.testing.v1 import AppTest  # noqa: E402
+
+
+def _page(page_name: str, with_data: bool) -> None:
+    """Runs as a Streamlit script: one in-memory database per session, then one page."""
+    import pathlib
+
+    import streamlit as st
+
+    from modules.data_ingestion import ingest_file
+    from modules.database_manager import DatabaseManager
+    from ui import data_explorer, overview, powerbi, sql_workbench
+
+    if "db" not in st.session_state:
+        db = DatabaseManager(":memory:")
+        if with_data:
+            import config
+            data = (pathlib.Path(config.BASE_DIR) / "test.xlsx").read_bytes()
+            for t in ingest_file("test.xlsx", data):
+                name = db.load_dataframe(t.df, t.table_name, t.source_file, t.sheet_name)
+                db.save_rules(name, {"Memnuniyet (1-5)": {"type": "range", "min": 1, "max": 5}})
+        st.session_state["db"] = db
+    pages = {"overview": overview, "data_explorer": data_explorer, "sql_workbench": sql_workbench, "powerbi": powerbi}
+    pages[page_name].render(st.session_state["db"])
+
+
+PAGES = ["overview", "data_explorer", "sql_workbench", "powerbi"]
+
+
+@pytest.mark.parametrize("with_data", [False, True], ids=["empty", "survey"])
+@pytest.mark.parametrize("page", PAGES)
+def test_page_renders(page, with_data):
+    at = AppTest.from_function(_page, args=(page, with_data), default_timeout=60).run()
+    assert not at.exception, [e.value for e in at.exception]
+
+
+def test_sql_workbench_runs_the_default_query():
+    at = AppTest.from_function(_page, args=("sql_workbench", True), default_timeout=60).run()
+    at.button[0].click().run()                                  # "Run query" on the prefilled SELECT
+    assert not at.exception and not at.error
+    assert any("row(s) in" in c.value for c in at.caption)
+
+
+def test_powerbi_package_is_built_once_across_reruns(monkeypatch):
+    from modules import powerbi_export
+    calls = []
+    real = powerbi_export.build_export_package
+    monkeypatch.setattr(powerbi_export, "build_export_package", lambda *a, **k: calls.append(1) or real(*a, **k))
+    st.cache_data.clear()
+    at = AppTest.from_function(_page, args=("powerbi", True), default_timeout=60).run()
+    at.run()
+    at.run()
+    assert not at.exception and len(calls) == 1
