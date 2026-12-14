@@ -24,9 +24,12 @@ YES_WORDS = {"evet", "yes", "true", "e", "y"}
 # ("salesperson"). Guessing from names is a heuristic: every measure built on it says which column it used.
 REVENUE_WORDS = ("revenue", "sales", "sale", "turnover", "gelir", "ciro", "satis", "tutar")
 AMOUNT_WORDS = ("amount",)                     # weaker: only used when no revenue word matches
-QUANTITY_WORDS = ("quantity", "qty", "units", "adet", "miktar")
-NOT_AN_AMOUNT = ("price", "fiyat", "birim", "discount", "indirim", "tax", "kdv", "vergi", "due", "paid", "odenen",
-                 "id", "no", "nr", "num", "number", "kod", "code", "rep", "temsilci", "kanal", "channel")
+QUANTITY_WORDS = ("quantity", "qty", "units", "adet", "adedi", "miktar")
+NOT_AN_AMOUNT = ("price", "fiyat", "birim", "discount", "indirim", "due", "paid", "odenen",
+                 "id", "no", "nr", "num", "number", "kod", "code", "rep", "temsilci", "kanal", "channel",
+                 "target", "hedef", "avg", "average", "ortalama", "per", "growth", "rank", "oran", "rate", "pct")
+TAX_WORDS = ("tax", "kdv", "vergi")
+TAX_QUALIFIERS = ("dahil", "haric", "incl", "excl", "including", "excluding")   # "Tutar (KDV dahil)" is still revenue
 ORDER_WORDS = ("order", "siparis", "invoice", "fatura", "transaction")
 ID_WORDS = ("id", "no", "nr", "num", "number", "numarasi", "kod", "code")
 NO_WORDS = {"hayir", "hayır", "no", "false", "h", "n"}
@@ -93,15 +96,19 @@ def _yes_no_column(s: pd.Series) -> str | None:
 
 
 def _name_has(column: str, words: tuple[str, ...]) -> bool:
-    tokens = [tok for tok in re.split(r"[^a-z0-9]+", normalize_text(str(column))) if tok]
+    column = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(column))      # "OrderID" -> "Order ID"
+    tokens = [tok for tok in re.split(r"[^a-z0-9]+", normalize_text(column)) if tok]
     return any(tok == w or (tok.startswith(w) and len(tok) - len(w) <= 3) for tok in tokens for w in words)
 
 
 def _summable(column: str) -> str | None:
     """'revenue', 'amount' or 'quantity' when the name says the column can be added up, else None."""
-    if _name_has(column, NOT_AN_AMOUNT):
+    if "%" in str(column) or _name_has(column, NOT_AN_AMOUNT):
         return None
-    for kind, words in (("revenue", REVENUE_WORDS), ("amount", AMOUNT_WORDS), ("quantity", QUANTITY_WORDS)):
+    if _name_has(column, TAX_WORDS) and not _name_has(column, TAX_QUALIFIERS):
+        return None
+    # quantity first: "Satış Adedi" is a number of items, not money
+    for kind, words in (("quantity", QUANTITY_WORDS), ("revenue", REVENUE_WORDS), ("amount", AMOUNT_WORDS)):
         if _name_has(column, words):
             return kind
     return None

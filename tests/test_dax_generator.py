@@ -186,3 +186,20 @@ def test_only_an_order_number_column_counts_orders(extra):
 def test_average_order_value_names_the_columns_it_guessed():
     aov = by_name(d.generate_measures(sales(), "s"))["Average Order Value"]
     assert "revenue" in aov.assumptions and "order_id" in aov.assumptions
+
+
+@pytest.mark.parametrize("name, kind", [
+    ("Satış Adedi", "quantity"), ("Sales Qty", "quantity"), ("Sales Units", "quantity"), ("Satış Miktarı", "quantity"),
+    ("Revenue Target", None), ("Hedef Satış", None), ("Avg Revenue", None), ("Ortalama Satış", None),
+    ("Revenue per Unit", None), ("Sales Growth %", None), ("Sales Rank", None),
+    ("Satış Tutarı (KDV Dahil)", "revenue"), ("Revenue (excl. tax)", "revenue"), ("KDV Tutarı", None),
+    ("Net Sales", "revenue"), ("Toplam Tutar", "revenue"),
+])
+def test_summable_column_names(name, kind):
+    assert d._summable(name) == kind
+
+
+@pytest.mark.parametrize("name", ["OrderID", "OrderNo", "InvoiceID", "TransactionID", "Order No", "Sipariş Numarası"])
+def test_order_number_names_including_joined_words(name):
+    df = pd.DataFrame({name: ["a", "a", "b", "c", "d", "e"], "Revenue": [1.0] * 6})
+    assert by_name(d.generate_measures(df, "s"))["Total Orders"].dax == f"DISTINCTCOUNT('s'[{name}])"
