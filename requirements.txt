@@ -1,14 +1,15 @@
-# Phase 1 dependencies. Version floors, not pins: pin exact versions
-# (pip freeze) once you have a working environment.
-streamlit>=1.40
-pandas>=2.2
-numpy>=1.26
-duckdb>=1.1
-openpyxl>=3.1      # .xlsx / .xlsm reading
-plotly>=5.24       # used from Phase 5, installed now to avoid env churn
-python-dotenv>=1.0
-pytest>=8.0
-# Added in later phases:
-sqlglot>=25        # SQL parsing and validation (Phase 2)
-# anthropic>=0.40  (Phase 3: Claude API)
-# pyarrow>=17      (Phase 5: Parquet export)
+# Exact versions this project is tested with (Python 3.12+; CI runs 3.14).
+# Upgrade deliberately: change a version here, run the tests, commit both together.
+streamlit==1.66.1
+pandas==3.1.1
+numpy==2.5.4
+duckdb==2.0.0
+openpyxl==3.1.5      # .xlsx / .xlsm reading
+sqlglot==30.32.0     # SQL parsing and validation
+python-dotenv==1.2.4
+anthropic==2.14.0    # optional at runtime: the AI box is disabled without an API key
+pyarrow==26.0.1      # Parquet in the Power BI package (skipped if missing)
+
+# Development
+pytest==9.2.0
+ruff==0.17.7

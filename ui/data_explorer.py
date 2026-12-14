@@ -6,8 +6,8 @@ from modules import data_cleaning as clean
 from modules import data_profiling as prof
 from modules.data_ingestion import IngestionError, ingest_file
 from modules.database_manager import DatabaseManager
-from modules.validation import (EDITOR_COLUMNS, RULE_ALLOWED, RULE_NUMBER, RULES as EXAMPLE_RULES,
-                                rules_from_rows, rules_to_rows, validate)
+from modules.validation import EDITOR_COLUMNS, RULE_ALLOWED, RULE_NUMBER, rules_from_rows, rules_to_rows, validate
+from modules.validation import RULES as EXAMPLE_RULES
 
 
 @st.dialog("Move to bin?")
@@ -98,11 +98,11 @@ def _inspect_section(db: DatabaseManager) -> None:
         _preview(df, view, report, table)
         st.caption("Stored types in the database:")
         st.dataframe(db.get_schema(table), width="stretch", hide_index=True)
+    profile = prof.profile_columns(df)              # used by two tabs: compute once per run
     with t_cols:
-        st.dataframe(prof.profile_columns(df), width="stretch", hide_index=True)
+        st.dataframe(profile, width="stretch", hide_index=True)
     with t_missing:
-        p = prof.profile_columns(df)
-        p = p[p["missing"] > 0].sort_values("missing", ascending=False)
+        p = profile[profile["missing"] > 0].sort_values("missing", ascending=False)
         if p.empty:
             st.success("No missing values.")
         else:
@@ -174,7 +174,8 @@ def _rules_editor(db: DatabaseManager, table: str, df: pd.DataFrame) -> None:
     example = {c: r for c, r in EXAMPLE_RULES.items() if c in df.columns}
     with st.expander(f"Rules for this table ({len(rules)})", expanded=not rules):
         st.caption("A rule says what a column may contain. **Number range**: values must lie between min and max. "
-                   "**Allowed values**: a comma-separated list (exact spelling). Blank cells are not checked. "
+                   "**Allowed values**: a comma-separated list (exact spelling); put a value that itself contains a "
+                   "comma in double quotes, like \"İstanbul, Avrupa\". Blank cells are not checked. "
                    "Use the + row at the bottom to add a rule.")
         if not rules and example and st.button(f"Use the {len(example)} example survey rules that match this table",
                                                key=f"example_rules_{table}"):
@@ -305,7 +306,7 @@ def _check_replacement(column: str, value: str, rules: dict, numeric: bool = Fal
             return "must be a number", value
         if rule and rule["type"] == "range" and not rule["min"] <= x <= rule["max"]:
             return f"must be between {rule['min']} and {rule['max']}", value
-        return None, str(x)
+        return None, str(int(x)) if x.is_integer() else str(x)     # '3', not '3.0'
     if rule and rule["type"] == "allowed" and value not in rule["values"]:
         return f"must be one of: {', '.join(rule['values'])}", value
     return None, value
@@ -396,6 +397,10 @@ def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFram
             if code is None:
                 continue
             col, value = r["column"], None
+            if code == "missing_fill" and pd.api.types.is_bool_dtype(df[col]):
+                errors.append(f"{col}: filling a True/False column is not supported yet. Keep the blanks "
+                              "or drop those rows.")
+                continue
             if code == "missing_fill":
                 numeric = pd.api.types.is_numeric_dtype(df[col])
                 err, value = _check_replacement(col, r["fill_value"], db.get_rules(table), numeric=numeric)

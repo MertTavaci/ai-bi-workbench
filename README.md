@@ -10,7 +10,9 @@ are implemented. Data modeling (keys, relationships, star schema) is not built y
 ## What it does today
 
 **Data Explorer**
-- Upload CSV and Excel files (Turkish encodings and `;` delimiters handled; one table per Excel sheet)
+- Upload CSV and Excel files up to 50 MB (Turkish encodings and `;` delimiters handled; one table per Excel sheet)
+- Blank rows inside the data are kept (and reported) so row numbers match the file, counting the header
+  as row 1; blank lines before the header or at the end are ignored
 - Profiling: types, missing values, duplicates, IQR outliers, descriptive statistics
 - Warnings for values pandas would otherwise change silently (text-stored numbers, `N/A` read as blank)
 - Validity rules (for example "satisfaction must be 1 to 5") with violations highlighted by Excel row number
@@ -24,7 +26,8 @@ are implemented. Data modeling (keys, relationships, star schema) is not built y
 **SQL Workbench**
 - SQL editor over the loaded data with results, execution time, readable errors, history and saved queries
 - Read-only: queries are parsed with SQLGlot and must be a single SELECT over known tables;
-  table functions and file paths are rejected, and DuckDB's own parser is used as a second check
+  table functions and file paths are rejected, and DuckDB's own parser is used as a second check;
+  the database connection itself has file access switched off as a third line of defence
 - Simplified column names (`Memnuniyet (1-5)` becomes `memnuniyet_1_5`) with a visible mapping
 
 **Power BI export**
@@ -68,8 +71,9 @@ and `meta` (catalogue, transformation log, query history, saved queries).
 
 ## AI assistant (optional)
 Ask a question in plain English and the app drafts SQL with the Claude API.
-- The model sees only structure: table and column names, types, row counts and, optionally, the values of
-  small text columns. Individual rows are never sent, and an expander shows exactly what was sent.
+- By default the model sees only structure: table and column names, types and row counts. An opt-in box
+  also sends the distinct values of text columns with 12 or fewer values (so the AI spells categories right);
+  those are real values from your data. Rows are never sent as rows, and an expander shows exactly what was sent.
 - The SQL is checked by the same SQLGlot validator as hand-written queries (single read-only SELECT,
   known tables only) and is placed in the editor for review. It never runs automatically.
 - Without an API key the app works unchanged; the AI box explains how to enable it.
@@ -82,7 +86,8 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 - Warnings about values changed while loading appear only at upload time.
 - Rules cover number ranges and allowed lists; there are no rules that compare columns.
 - Duplicate detection finds fully identical rows only.
-- SQL results are capped at 1,000 rows. Built for single-user local use.
+- SQL results are capped at 1,000 rows (only those rows are fetched) and a query is stopped after 30 seconds.
+- Built for single-user local use: one app window at a time can open the database file.
 - Data modeling (key and relationship detection, star schema) is not built yet (see Roadmap).
 - Power BI: the package is imported by hand and the generated DAX is not verified inside Power BI.
 
