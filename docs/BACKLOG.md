@@ -14,17 +14,14 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | 2 | SQL Workbench (salt-okunur doğrulama) | Done |
 | 3 | Claude ile text-to-SQL, doğrulama ve onay | Done |
 | 4 | Data modeling: anahtar/ilişki tespiti, star schema önerisi | Atlandı — karar bekliyor (BL-018) |
-| 5 | DAX üretici, Power BI export paketi | Kod var, **commit edilmedi** (BL-001) |
+| 5 | DAX üretici, Power BI export paketi | Done (branch `bl-001-phase5-powerbi`, main'e merge bekliyor) |
 | 6 | Sağlamlaştırma, dokümantasyon, demo veri seti, video | Bekliyor |
 
 ## Aktif backlog
 
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
-| BL-001 | P0 | Ready | R | Phase 5'i gözden geçir ve commit et | `dax_generator`, `powerbi_export`, `ui/powerbi`, testleri, `app.py`. BL-004 ile birlikte. |
-| BL-002 | P0 | Ready | R | README'yi güncelle | "Status: Phases 1-2" ve "AI not implemented" yanlış; Power BI bölümü yok; roadmap güncel değil. |
 | BL-003 | P1 | Ready | R | CSV boş satırları Excel satır numarasını kaydırıyor | Doğrulandı. Kaynak satır numarasını ingestion'da sakla; Excel için de boş satır davranışını test et. |
-| BL-004 | P1 | Ready | R | Power BI: bağımlı ölçüler tek başına seçilebiliyor | NPS→Promoters/Detractors, MoM→Prev Month→Date. Bağımlılıkları otomatik ekle ya da uyar; modülde test. |
 | BL-005 | P1 | Ready | R | `run_select` tüm sonucu belleğe alıyor, timeout yok | `fetchmany(max+1)` / LIMIT sarmalama + `interrupt` ile zaman aşımı (config'te). |
 | BL-006 | P1 | Ready | R | Bağımlılıkları düzelt ve sabitle | `anthropic`, `pyarrow` aktif; `plotly` kaldır ya da kullan; Python sürümü; lock. Q-03. |
 | BL-007 | P1 | Ready | R | AI gizlilik metni ve varsayılanı | README "rows never sent" iddiası küçük tablolarda yanıltıcı; kategori değerleri varsayılanı. Q-02. |
@@ -61,3 +58,6 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 |---|---|---|
 | — | 2026-12-14 | İlk review yapıldı; `CLAUDE.md` ve `docs/` süreç dokümanları kuruldu. |
 | — | 2026-12-14 | `karpathy-guidelines` skill'i ve `mentor` ajanı eklendi. |
+| BL-001 | 2026-12-14 | Phase 5 gözden geçirildi, `da602ae` ile commit edildi. AppTest ile UI render doğrulandı; DAX Power BI'da denenmedi. |
+| BL-004 | 2026-12-14 | `with_dependencies()`: seçilen ölçünün bağımlılıkları otomatik eklenir, UI bildirir. 2 yeni test. |
+| BL-002 | 2026-12-14 | README: durum, Power BI bölümü, yapı, sınırlamalar, roadmap güncel. AI gizlilik cümlesi BL-007'ye bırakıldı. |

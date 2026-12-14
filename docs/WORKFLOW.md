@@ -24,7 +24,8 @@
 
 **Mentor ajan** (`.claude/agents/mentor.md`) — görev bittiğinde ne yapıldığını kullanıcıya öğretir.
 - Hedef kitle: istatistik mezunu, junior data analist adayı. Türkçe, önce "neden", istatistik kavramlarıyla köprü.
-- Kod değiştirmez; yalnızca `docs/learning/<tarih>-<BL-xxx>-<ad>.md` notunu yazar.
+- Kod değiştirmez; yalnızca `docs/learning/<tarih>-<BL-xxx>-<ad>.md` notunu yazar (kişisel, git'e girmez).
+- Not görsel ağırlıklıdır: önce→sonra şeması, akış şeması, tablolar; düz yazı ~250 kelimeyi geçmez.
 - Orkestra şefi notun yolunu ve kısa özetini kullanıcıya iletir.
 
 ## Skill kullanımı
