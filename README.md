@@ -24,7 +24,8 @@ are implemented. Data modeling (keys, relationships, star schema) is not built y
 **SQL Workbench**
 - SQL editor over the loaded data with results, execution time, readable errors, history and saved queries
 - Read-only: queries are parsed with SQLGlot and must be a single SELECT over known tables;
-  table functions and file paths are rejected, and DuckDB's own parser is used as a second check
+  table functions and file paths are rejected, and DuckDB's own parser is used as a second check;
+  the database connection itself has file access switched off as a third line of defence
 - Simplified column names (`Memnuniyet (1-5)` becomes `memnuniyet_1_5`) with a visible mapping
 
 **Power BI export**
@@ -82,7 +83,8 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 - Warnings about values changed while loading appear only at upload time.
 - Rules cover number ranges and allowed lists; there are no rules that compare columns.
 - Duplicate detection finds fully identical rows only.
-- SQL results are capped at 1,000 rows. Built for single-user local use.
+- SQL results are capped at 1,000 rows (only those rows are fetched) and a query is stopped after 30 seconds.
+- Built for single-user local use: one app window at a time can open the database file.
 - Data modeling (key and relationship detection, star schema) is not built yet (see Roadmap).
 - Power BI: the package is imported by hand and the generated DAX is not verified inside Power BI.
 
