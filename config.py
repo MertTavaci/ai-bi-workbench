@@ -25,3 +25,4 @@ RAW_SCHEMA = "raw"
 META_SCHEMA = "meta"
 CLEAN_SCHEMA = "clean"   # cleaned copies of raw tables (the raw schema is never modified)
 SQL_MAX_ROWS = 1000      # the SQL Workbench shows at most this many result rows
+SQL_TIMEOUT_SECONDS = 30 # a SQL Workbench query running longer than this is stopped
