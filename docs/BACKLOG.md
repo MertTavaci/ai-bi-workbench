@@ -14,7 +14,7 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | 2 | SQL Workbench (salt-okunur doğrulama) | Done |
 | 3 | Claude ile text-to-SQL, doğrulama ve onay | Done |
 | 4 | Data modeling: anahtar/ilişki tespiti, star schema önerisi | Atlandı — karar bekliyor (BL-018) |
-| 5 | DAX üretici, Power BI export paketi | Done (branch `bl-001-phase5-powerbi`, main'e merge bekliyor) |
+| 5 | DAX üretici, Power BI export paketi | Done (PR #1, 2026-12-14) |
 | 6 | Sağlamlaştırma, dokümantasyon, demo veri seti, video | Bekliyor |
 
 ## Aktif backlog
@@ -61,3 +61,4 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-001 | 2026-12-14 | Phase 5 gözden geçirildi, `da602ae` ile commit edildi. AppTest ile UI render doğrulandı; DAX Power BI'da denenmedi. |
 | BL-004 | 2026-12-14 | `with_dependencies()`: seçilen ölçünün bağımlılıkları otomatik eklenir, UI bildirir. 2 yeni test. |
 | BL-002 | 2026-12-14 | README: durum, Power BI bölümü, yapı, sınırlamalar, roadmap güncel. AI gizlilik cümlesi BL-007'ye bırakıldı. |
+| BL-021 | 2026-12-14 | Kilitli veritabanında çökme yerine `DatabaseLocked` + anlaşılır mesaj. Alt süreçle kilidi yeniden üreten test; tarayıcıda doğrulandı. |

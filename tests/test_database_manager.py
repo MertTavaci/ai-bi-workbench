@@ -110,3 +110,25 @@ def test_rules_are_saved_per_table_and_deleted_with_it(db):
     assert db.get_rules("a") == {"x": {"type": "range", "min": 0, "max": 10}}
     db.delete_dataset("a")
     assert db.get_rules("a") == {}
+
+
+def test_a_database_held_by_another_process_gives_a_clear_error(tmp_path):
+    """Two app windows: the second process cannot open the DuckDB file. It must raise DatabaseLocked, not crash."""
+    import subprocess
+    import sys
+
+    from modules.database_manager import DatabaseLocked
+
+    path = tmp_path / "held.duckdb"
+    holder = subprocess.Popen(
+        [sys.executable, "-c", f"import duckdb, sys; c = duckdb.connect({str(path)!r}); print('ready', flush=True); "
+                               "sys.stdin.read()"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "ready"
+        with pytest.raises(DatabaseLocked) as err:
+            DatabaseManager(path)
+        assert "another" in str(err.value) and str(path) in str(err.value)
+    finally:
+        holder.stdin.close()
+        holder.wait(timeout=10)
