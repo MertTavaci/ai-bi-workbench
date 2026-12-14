@@ -13,6 +13,7 @@ def test_replacement_numbers_are_written_without_a_trailing_zero():
 
 
 # ---------- smoke tests: every page renders without an exception ----------
+import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 import streamlit as st  # noqa: E402
 from streamlit.testing.v1 import AppTest  # noqa: E402
@@ -68,3 +69,12 @@ def test_powerbi_package_is_built_once_across_reruns(monkeypatch):
     at.run()
     at.run()
     assert not at.exception and len(calls) == 1
+
+
+def test_package_cache_key_sees_a_change_in_any_row_of_a_large_table():
+    """Streamlit hashes only a 10,000-row sample of big DataFrames, so the page passes its own full hash."""
+    from ui.powerbi import _frame_key
+    df = pd.DataFrame({"id": range(60_000), "city": ["Ankara"] * 60_000})
+    changed = df.copy()
+    changed.loc[45_678, "city"] = "İzmir"
+    assert _frame_key(df) == _frame_key(df.copy()) and _frame_key(df) != _frame_key(changed)

@@ -21,6 +21,7 @@ def test_m_types():
     # a time part would make Power Query's date conversion fail: use datetime instead
     assert pb.m_type(pd.Series(["2026-09-01 10:30:00", "2026-09-02 08:00:00"])) == "type datetime"
     assert pb.m_type(pd.Series(["2026-09-01", "2026-09-02T08:00"])) == "type datetime"
+    assert pb.m_type(pd.Series(["2026-09-01"] * 19 + ["bilinmiyor"])) == "type date"    # one bad value: still date
     assert pb.m_type(pd.Series(["a", "b"])) == "type text"
 
 

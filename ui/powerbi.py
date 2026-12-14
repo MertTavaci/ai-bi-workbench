@@ -1,3 +1,5 @@
+import hashlib
+
 import pandas as pd
 import streamlit as st
 
@@ -5,7 +7,15 @@ from modules import dax_generator, powerbi_export
 from modules.database_manager import DatabaseManager
 
 
-@st.cache_data(max_entries=4, show_spinner="Building the package...")
+def _frame_key(df: pd.DataFrame) -> str:
+    """Hash of EVERY cell, the column names and types. Streamlit's own DataFrame hash samples 10,000 rows of a
+    large table, so a change elsewhere could return a stale package."""
+    h = hashlib.sha256(pd.util.hash_pandas_object(df, index=True).to_numpy().tobytes())
+    h.update(repr([(str(c), str(t)) for c, t in df.dtypes.items()]).encode())
+    return h.hexdigest()
+
+
+@st.cache_data(max_entries=4, show_spinner="Building the package...", hash_funcs={pd.DataFrame: _frame_key})
 def _package(df: pd.DataFrame, table: str, rules: dict, log: pd.DataFrame, names: tuple, version: str) -> bytes:
     """Writing CSV + Parquet + zip is the slow part of this page; Streamlit reruns the page on every click,
     so the package is rebuilt only when the data, the rules, the log or the chosen measures change."""
