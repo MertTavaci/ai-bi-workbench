@@ -1,5 +1,6 @@
 import streamlit as st
 
+import config
 from modules import ai_assistant, sql_engine
 from modules.database_manager import DatabaseManager
 from modules.sql_validator import validate_sql
@@ -29,7 +30,8 @@ def _ai_section(db: DatabaseManager, allowed: set[str]) -> None:
                       placeholder="for example: which city has the highest average satisfaction?")
         st.checkbox("Also send category values (like city names) so the AI spells them correctly",
                     key="ai_values", value=False,
-                    help="Sends the distinct values of text columns that have 12 or fewer of them. These are real "
+                    help=f"Sends the distinct values of text columns that have {config.AI_MAX_CATEGORY_VALUES} or fewer "
+                         "of them. These are real "
                          "values from your data (in a small table they can be names), so leave this off unless "
                          "that is fine. Without it the AI sees only table and column names, types and row counts.")
         st.button("Generate SQL", on_click=_generate, args=(db,))

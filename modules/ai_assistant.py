@@ -10,7 +10,7 @@ import os
 import re
 from dataclasses import dataclass
 
-import config  # noqa: F401  (importing it loads the .env file, so ANTHROPIC_API_KEY is available)
+import config  # importing it also loads the .env file, so ANTHROPIC_API_KEY is available
 
 AI_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5")   # a small, cheap model is enough for text-to-SQL
 AI_MAX_TOKENS = 800
@@ -63,7 +63,8 @@ def _q(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def schema_overview(db, include_values: bool = True, max_values: int = 12) -> list[dict]:
+def schema_overview(db, include_values: bool = False,
+                    max_values: int = config.AI_MAX_CATEGORY_VALUES) -> list[dict]:
     """Structure of the SQL-visible tables: names, types, row counts and, optionally, the distinct values of
     small text columns. Built only from the database manager's public methods. Never returns individual rows."""
     mapping = db.refresh_sql_views()

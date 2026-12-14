@@ -351,6 +351,7 @@ class DatabaseManager:
                                  "Add a WHERE, a LIMIT or fewer joins to make it faster.") from exc
             finally:
                 timer.cancel()
+                timer.join()     # if it fired at the very end, let interrupt() finish while we still hold the lock
             elapsed_ms = (time.perf_counter() - start) * 1000
         df = pd.concat(chunks, ignore_index=True) if len(chunks) > 1 else chunks[0]
         return df.head(max_rows), elapsed_ms, fetched > max_rows
