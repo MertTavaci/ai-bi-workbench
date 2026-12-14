@@ -306,7 +306,7 @@ def _check_replacement(column: str, value: str, rules: dict, numeric: bool = Fal
             return "must be a number", value
         if rule and rule["type"] == "range" and not rule["min"] <= x <= rule["max"]:
             return f"must be between {rule['min']} and {rule['max']}", value
-        return None, str(x)
+        return None, str(int(x)) if x.is_integer() else str(x)     # '3', not '3.0'
     if rule and rule["type"] == "allowed" and value not in rule["values"]:
         return f"must be one of: {', '.join(rule['values'])}", value
     return None, value
