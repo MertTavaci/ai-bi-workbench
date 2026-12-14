@@ -1,0 +1,23 @@
+# Kararlar (ADR günlüğü)
+
+Her kayıt kısa: bağlam, karar, sonuç. Bir kararı değiştirmek için eskisini silme; yeni kayıt aç ve eskisine
+"Yerini aldı: D-xx" yaz. Bu dosyayı yalnızca orkestra şefi günceller.
+
+| ID | Tarih | Karar | Gerekçe |
+|---|---|---|---|
+| D-01 | 2026-11 | Veritabanı DuckDB, tek dosya, tek `DatabaseManager` | Yerel, kurulumsuz, analitik SQL; erişimi tek yerde tutmak güvenlik ve test kolaylığı sağlar. |
+| D-02 | 2026-11 | Ham veri değişmez; temizlik ayrı şema + yeniden oynatılabilir log | Her değişiklik görünür, geri alınabilir ve denetlenebilir olsun. |
+| D-03 | 2026-11 | Geçerlilik kuralları kodda değil, tablo başına veritabanında | Her şirket kendi kolonları için "geçerli"yi tanımlar. |
+| D-04 | 2026-11 | SQL yalnızca okuma; SQLGlot + DuckDB çift kontrol | Kullanıcı ve AI SQL'i aynı kapıdan geçer; `SELECT` bile dosya okuyabilir (tablo fonksiyonları). |
+| D-05 | 2026-11 | AI yalnızca şema yapısını görür, SQL'i otomatik çalıştırmaz | Gizlilik ve "insan onayı" ilkesi; uygulama anahtarsız da tam çalışır. |
+| D-06 | 2026-11 | AI testleri sahte client ile | Suite ağsız, anahtarsız, maliyetsiz çalışsın. |
+| D-07 | 2026-12 | Power BI çıktısı .pbix/.pbip değil, zip paketi (CSV/Parquet + M + DAX + sözlük) | .pbix üretimi güvenilir değil; manuel import adımları README'de. DAX Power BI'da doğrulanmadı olarak işaretli. |
+| D-08 | 2026-12-14 | Multi-agent çalışma: orkestra şefi + implementer/reviewer ajanlar, `docs/` süreç dokümanları | Bkz. `WORKFLOW.md`. |
+| D-09 | 2026-12-14 | Kod/UI/README İngilizce, süreç dokümanları Türkçe | Portfolyo uluslararası; ekip içi iletişim Türkçe. |
+| D-10 | 2026-12-14 | Kod yazan ajanlar `karpathy-guidelines` skill'ini kullanır (MIT, `.claude/skills/`) | Aşırı karmaşıklığı ve kapsam dışı değişikliği önlemek; `RULES.md` önceliklidir. |
+| D-11 | 2026-12-14 | Her görev sonunda `mentor` ajanı junior analist seviyesinde öğrenme notu yazar (`docs/learning/`) | Kullanıcı yapılan her işi anlayarak ilerlesin; notlar portfolyo/mülakat hazırlığına da kaynak. |
+
+## Açık sorular (karar bekliyor)
+- Q-01: Roadmap sırası — Phase 4 (data modeling) atlandı, Phase 5 yapıldı. Phase 4 yapılacak mı, kapsamı ne? (BL-018)
+- Q-02: AI'a kategori değerleri gönderme varsayılanı açık mı kalmalı? (BL-007)
+- Q-03: Python sürümü ve bağımlılık sabitleme yöntemi (`requirements.txt` pin mi, `pyproject` + lock mu)? (BL-006)
