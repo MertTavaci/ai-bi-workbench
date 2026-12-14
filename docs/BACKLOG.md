@@ -54,7 +54,7 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-014 | 2026-12-14 | `.bat` dosyaları `%~dp0`. (PR #3) |
 | BL-003 | 2026-12-14 | CSV'de aradaki boş satırlar yerinde tutulur + uyarı; tipler korunur (Int64). Review 3 gerilemeyi yakaladı, düzeltildi. (PR #3) |
 | BL-011 | 2026-12-14 | `.streamlit/config.toml` 50 MB (testle config'e bağlı); Excel tek açılış. (PR #3) |
-| BL-005 | 2026-12-14 | Sonuç parça parça okunur (en çok 1.001 satır), 30 sn zaman aşımı. Tarayıcıda doğrulandı. (PR #3) |
+| BL-005 | 2026-12-14 | Sonuç 2.048 satırlık parçalarla okunur, 1.000 satır dolunca durur (tüm sonuç belleğe alınmaz), 30 sn zaman aşımı. Tarayıcıda doğrulandı. (PR #3) |
 | BL-017 | 2026-12-14 | DuckDB'de dış dosya erişimi kapalı ve kilitli (3. savunma hattı). (PR #3) |
 | BL-007 | 2026-12-14 | Kategori değerleri varsayılan kapalı (D-13), README dürüst; limit config'te. (PR #3) |
 | BL-008 | 2026-12-14 | AI hata türleri anlamlı mesajlara eşlenir; hata metni asla gösterilmez. (PR #3) |
