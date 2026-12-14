@@ -1,7 +1,7 @@
 """Entry point: streamlit run app.py"""
 import streamlit as st
 
-from modules.database_manager import DatabaseManager
+from modules.database_manager import DatabaseLocked, DatabaseManager
 from ui import data_explorer, overview, powerbi, sql_workbench
 
 st.set_page_config(page_title="BI Workbench", page_icon="📊", layout="wide")
@@ -30,7 +30,11 @@ PAGES = {
     "Power BI": powerbi.render,
 }
 
-db = get_db()
+try:
+    db = get_db()
+except DatabaseLocked as exc:   # not cached, so reloading the page tries again
+    st.error(str(exc))
+    st.stop()
 st.sidebar.title("📊 BI Workbench")
 page = st.sidebar.radio("Navigate", list(PAGES), label_visibility="collapsed")
 st.sidebar.caption("Data prep, SQL, AI assist and Power BI export")
