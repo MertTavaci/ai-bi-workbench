@@ -397,6 +397,10 @@ def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFram
             if code is None:
                 continue
             col, value = r["column"], None
+            if code == "missing_fill" and pd.api.types.is_bool_dtype(df[col]):
+                errors.append(f"{col}: filling a True/False column is not supported yet. Keep the blanks "
+                              "or drop those rows.")
+                continue
             if code == "missing_fill":
                 numeric = pd.api.types.is_numeric_dtype(df[col])
                 err, value = _check_replacement(col, r["fill_value"], db.get_rules(table), numeric=numeric)

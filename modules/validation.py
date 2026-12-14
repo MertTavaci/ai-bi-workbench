@@ -4,6 +4,7 @@ The check only REPORTS violations. It never changes or deletes data.
 """
 import csv
 import io
+import re
 
 import numpy as np
 import pandas as pd
@@ -86,6 +87,7 @@ def _split_values(text: str) -> list[str]:
     """Inverse of _join_values: comma-separated, and "İstanbul, Avrupa" in quotes stays one value.
     Raises csv.Error for a quote that is not closed or is followed by more text, and for a line break
     outside quotes (it would otherwise split the list and lose its second part)."""
+    text = re.sub(r'"[ \t]+(?=,|$)', '"', text)          # '"a, b" , c': spaces after a closing quote are fine
     records = list(csv.reader(io.StringIO(text), skipinitialspace=True, strict=True))
     if len(records) != 1:
         raise csv.Error("line break outside quotes")
@@ -135,8 +137,10 @@ def rules_from_rows(rows: list[dict], columns: list[str]) -> tuple[dict, list[st
             raw = r.get("allowed values")
             try:
                 values = _split_values(str(raw)) if not _blank(raw) else []
-            except csv.Error:
-                errors.append(f'{col}: check the double quotes. Put a value in quotes only as a whole, like '
+            except csv.Error as exc:
+                errors.append(f"{col}: remove the line break, or put the value that contains it in double quotes."
+                              if "line break" in str(exc) else
+                              f'{col}: check the double quotes. Put a value in quotes only as a whole, like '
                               '"İstanbul, Avrupa", and write a quote inside it twice ("").')
                 continue
             if not values:

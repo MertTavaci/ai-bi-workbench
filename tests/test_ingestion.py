@@ -145,3 +145,17 @@ def test_a_blank_line_inside_keeps_whole_numbers_whole():
     db = DatabaseManager(":memory:")
     db.load_dataframe(t.df, "x", "x.csv")
     assert db.get_schema("x")["data_type"].tolist() == ["BIGINT", "BIGINT"]
+
+
+def test_delimiter_only_line_and_blank_line_together_keep_row_numbers():
+    # row 3 is ",", row 4 is empty, 99 is on row 5
+    t = ingest_file("x.csv", b"id,score\n1,3\n,\n\n2,99\n")[0]
+    assert len(t.df) == 4 and pd.api.types.is_integer_dtype(t.df["score"])
+    report = validate(t.df, {"score": {"type": "range", "min": 1, "max": 5}})
+    assert report["excel_row"].tolist() == [5]
+    assert any("row 3, 4" in w for w in t.warnings)
+
+
+def test_decimal_text_stays_decimal():
+    t = ingest_file("x.csv", b"a,b\n1.0,1\n\n2.0,2\n")[0]
+    assert pd.api.types.is_float_dtype(t.df["a"]) and pd.api.types.is_integer_dtype(t.df["b"])

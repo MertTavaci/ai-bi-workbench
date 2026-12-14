@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pandas.api.types import is_bool_dtype, is_integer_dtype, is_numeric_dtype
+from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
 import config
 
@@ -137,7 +137,7 @@ def _read_csv(data: bytes) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
         lines.pop()
     if leading:
         notes.append(f"Ignored {leading} blank line(s) before the header; row numbers count the header as row 1.")
-    text = "\n".join(lines) + "\n"
+    text = "\n".join(line if line.strip() else "" for line in lines) + "\n"   # "   " lines are blank too
 
     def read(**kwargs) -> pd.DataFrame:
         try:
@@ -147,17 +147,20 @@ def _read_csv(data: bytes) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
             notes.append("Delimiter detection failed; assumed comma.")
             return pd.read_csv(io.StringIO(text), **kwargs)
 
-    parsed = read()                                # pandas skips blank lines, so column types come out right
-    raw = read(dtype=str, keep_default_na=False, skip_blank_lines=False)       # every line, as written
-    blank = (raw.fillna("").astype(str).apply(lambda col: col.str.strip()) == "").all(axis=1).to_numpy()
-    if blank.any() and len(parsed) == int((~blank).sum()):
-        # Put the blank lines back as blank rows. Whole-number and yes/no columns switch to pandas' nullable
-        # types first, otherwise a blank row would turn 1, 2, 3 into 1.0, 2.0, 3.0.
-        nullable = {c: "Int64" if is_integer_dtype(parsed[c]) else "boolean"
-                    for c in parsed.columns if is_integer_dtype(parsed[c]) or is_bool_dtype(parsed[c])}
-        parsed = parsed.astype(nullable)
-        parsed.index = np.flatnonzero(~blank)
-        parsed = parsed.reindex(range(len(raw)))
+    # Every line is read, so a blank line inside the data is a blank row and row numbers match the file.
+    parsed = read(skip_blank_lines=False)
+    raw = read(dtype=str, keep_default_na=False, skip_blank_lines=False)       # every cell, as written
+    for col in parsed.columns:
+        if not (parsed[col].isna().any() and parsed[col].notna().any()):
+            continue                               # no blanks: pandas' own type is already right
+        # A blank makes pandas store 1, 2, 3 as 1.0, NaN, 3.0. Decide from the TEXT instead: whole numbers
+        # written without a decimal point become nullable Int64, and True/False becomes nullable boolean.
+        written = raw[col].fillna("").astype(str).str.strip()
+        written = written[written != ""]
+        if is_numeric_dtype(parsed[col]) and written.str.fullmatch(r"[+-]?\d+").all():
+            parsed[col] = parsed[col].astype("Int64")
+        elif written.str.fullmatch(r"(?i)true|false").all():
+            parsed[col] = parsed[col].astype("boolean")
     return parsed, raw, notes
 
 
