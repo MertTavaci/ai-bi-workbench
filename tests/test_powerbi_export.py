@@ -18,6 +18,9 @@ def test_m_types():
     assert pb.m_type(pd.Series([1.5, 2.0])) == "type number"
     assert pb.m_type(pd.Series([True, False])) == "type logical"
     assert pb.m_type(pd.Series(["2026-09-01", "2026-09-02"])) == "type date"
+    # a time part would make Power Query's date conversion fail: use datetime instead
+    assert pb.m_type(pd.Series(["2026-09-01 10:30:00", "2026-09-02 08:00:00"])) == "type datetime"
+    assert pb.m_type(pd.Series(["2026-09-01", "2026-09-02T08:00"])) == "type datetime"
     assert pb.m_type(pd.Series(["a", "b"])) == "type text"
 
 
