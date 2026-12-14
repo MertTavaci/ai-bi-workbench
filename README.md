@@ -92,6 +92,8 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 - Built for single-user local use: one app window at a time can open the database file.
 - Data modeling (key and relationship detection, star schema) is not built yet (see Roadmap).
 - Power BI: the package is imported by hand and the generated DAX is not verified inside Power BI.
+- Sales measures are chosen from column names, so a column with an unusual name is missed, and an amount column
+  that was read as text (for example `1.234,50`) gets no total.
 
 
 ## Roadmap
