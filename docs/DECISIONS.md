@@ -16,8 +16,8 @@ Her kayıt kısa: bağlam, karar, sonuç. Bir kararı değiştirmek için eskisi
 | D-09 | 2026-12-14 | Kod/UI/README İngilizce, süreç dokümanları Türkçe | Portfolyo uluslararası; ekip içi iletişim Türkçe. |
 | D-10 | 2026-12-14 | Kod yazan ajanlar `karpathy-guidelines` skill'ini kullanır (MIT, `.claude/skills/`) | Aşırı karmaşıklığı ve kapsam dışı değişikliği önlemek; `RULES.md` önceliklidir. |
 | D-11 | 2026-12-14 | Her görev sonunda `mentor` ajanı junior analist seviyesinde öğrenme notu yazar (`docs/learning/`) | Kullanıcı yapılan her işi anlayarak ilerlesin; notlar portfolyo/mülakat hazırlığına da kaynak. |
+| D-12 | 2026-12-14 | Bağımlılıklar `requirements.txt`'de tam sürümle (`==`) sabit; Python ≥3.12, CI 3.14; `plotly` kaldırıldı | Q-03'ün cevabı. Tek dosya, lock aracı yok (en basit çözüm); kullanılmayan bağımlılık tutulmaz. |
+| D-13 | 2026-12-14 | AI'a kategori değerleri gönderme kutusu varsayılan **kapalı** | Q-02'nin cevabı. R11: dışarı giden veri için açık izin; küçük tablolarda bu değerler gerçek kişisel veri olabilir. |
 
 ## Açık sorular (karar bekliyor)
 - Q-01: Roadmap sırası — Phase 4 (data modeling) atlandı, Phase 5 yapıldı. Phase 4 yapılacak mı, kapsamı ne? (BL-018)
-- Q-02: AI'a kategori değerleri gönderme varsayılanı açık mı kalmalı? (BL-007)
-- Q-03: Python sürümü ve bağımlılık sabitleme yöntemi (`requirements.txt` pin mi, `pyproject` + lock mu)? (BL-006)

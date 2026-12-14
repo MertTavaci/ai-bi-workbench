@@ -42,3 +42,32 @@ def test_saved_style_rules_work_with_validate_and_show_clean_numbers():
                                  "allowed values": None}], COLS)
     report = validate(pd.DataFrame({"sat": [3.0, 99.0, None]}), rules)
     assert report.loc[0, "excel_row"] == 3 and report.loc[0, "rule_broken"] == "outside 1 to 5"
+
+
+def test_allowed_values_may_contain_commas_when_quoted():
+    rows = [{"column": "bolge", "rule": RULE_ALLOWED, "min": None, "max": None,
+             "allowed values": '"İstanbul, Avrupa", "İstanbul, Anadolu", Ankara'}]
+    rules, errors = rules_from_rows(rows, ["bolge"])
+    assert not errors and rules["bolge"]["values"] == ["İstanbul, Avrupa", "İstanbul, Anadolu", "Ankara"]
+    again, _ = rules_from_rows(rules_to_rows(rules), ["bolge"])          # editor round trip keeps them
+    assert again == rules
+
+
+def test_badly_quoted_allowed_values_give_an_error_instead_of_a_silent_change():
+    for raw in ['a,"b"c', '"İstanbul, Avrupa', 'Evet\nHayır']:
+        rows = [{"column": "c", "rule": RULE_ALLOWED, "min": None, "max": None, "allowed values": raw}]
+        rules, errors = rules_from_rows(rows, ["c"])
+        assert not rules and errors and "quote" in errors[0]
+
+
+def test_values_with_a_line_break_survive_the_editor_round_trip():
+    rules = {"c": {"type": "allowed", "values": ["a\nb", "c"]}}
+    assert rules_from_rows(rules_to_rows(rules), ["c"])[0] == rules
+
+
+def test_space_after_a_closing_quote_is_fine_and_line_breaks_get_their_own_message():
+    rows = [{"column": "c", "rule": RULE_ALLOWED, "min": None, "max": None,
+             "allowed values": '"İstanbul, Avrupa" , Ankara'}]
+    assert rules_from_rows(rows, ["c"])[0]["c"]["values"] == ["İstanbul, Avrupa", "Ankara"]
+    rows[0]["allowed values"] = "Ankara,\nİzmir"
+    assert "line break" in rules_from_rows(rows, ["c"])[1][0]

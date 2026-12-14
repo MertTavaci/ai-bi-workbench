@@ -6,22 +6,8 @@ import numpy as np
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_integer_dtype, is_numeric_dtype
 
-from modules.data_profiling import _normalize, _text_columns
-
-
-def find_variant_groups(df: pd.DataFrame) -> list[dict]:
-    """Groups of values that differ only by case or spaces, e.g. 'Antalya' and 'Antalya '.
-    Each group: {'column': name, 'variants': [(value, row_count), ...]} most frequent first."""
-    groups = []
-    for col in _text_columns(df):
-        counts = df[col].dropna().astype(str).value_counts()
-        by_key: dict[str, list[tuple[str, int]]] = {}
-        for value, n in counts.items():
-            by_key.setdefault(_normalize(value), []).append((value, int(n)))
-        for items in by_key.values():
-            if len(items) > 1:
-                groups.append({"column": col, "variants": sorted(items, key=lambda x: -x[1])})
-    return groups
+from modules.data_profiling import text_columns
+from modules.data_profiling import variant_groups as find_variant_groups  # noqa: F401  (used by the UI and tests)
 
 
 def find_trim_only(df: pd.DataFrame, groups: list[dict]) -> list[tuple[str, str, str, int]]:
@@ -29,7 +15,7 @@ def find_trim_only(df: pd.DataFrame, groups: list[dict]) -> list[tuple[str, str,
     Returns (column, old, new, row_count)."""
     in_group = {(g["column"], v) for g in groups for v, _ in g["variants"]}
     found = []
-    for col in _text_columns(df):
+    for col in text_columns(df):
         for value, n in df[col].dropna().astype(str).value_counts().items():
             collapsed = " ".join(value.split())
             if collapsed != value and (col, value) not in in_group:

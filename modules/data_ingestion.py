@@ -124,9 +124,20 @@ def _decode_csv(data: bytes) -> tuple[str, str]:
 
 
 def _read_csv(data: bytes) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
-    """Returns (parsed, raw_text, notes). raw_text keeps every cell as written."""
+    """Returns (parsed, raw_text, notes). raw_text keeps every cell as written.
+    Blank lines inside the data become blank rows, so row numbers match the file (header = row 1)."""
     text, enc = _decode_csv(data)
     notes = [f"Decoded as {enc}."]
+    lines = text.splitlines()
+    leading = 0
+    while lines and not lines[0].strip():          # blank lines before the header are not data
+        lines.pop(0)
+        leading += 1
+    while lines and not lines[-1].strip():         # neither are blank lines at the end
+        lines.pop()
+    if leading:
+        notes.append(f"Ignored {leading} blank line(s) before the header; row numbers count the header as row 1.")
+    text = "\n".join(line if line.strip() else "" for line in lines) + "\n"   # "   " lines are blank too
 
     def read(**kwargs) -> pd.DataFrame:
         try:
@@ -136,7 +147,36 @@ def _read_csv(data: bytes) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
             notes.append("Delimiter detection failed; assumed comma.")
             return pd.read_csv(io.StringIO(text), **kwargs)
 
-    return read(), read(dtype=str, keep_default_na=False), notes
+    # Every line is read, so a blank line inside the data is a blank row and row numbers match the file.
+    parsed = read(skip_blank_lines=False)
+    raw = read(dtype=str, keep_default_na=False, skip_blank_lines=False)       # every cell, as written
+    for col in parsed.columns:
+        if not (parsed[col].isna().any() and parsed[col].notna().any()):
+            continue                               # no blanks: pandas' own type is already right
+        # A blank makes pandas store 1, 2, 3 as 1.0, NaN, 3.0. Decide from the TEXT instead: whole numbers
+        # written without a decimal point become nullable Int64, and True/False becomes nullable boolean.
+        written = raw[col].fillna("").astype(str).str.strip()
+        written = written[written != ""]
+        if is_numeric_dtype(parsed[col]) and written.str.fullmatch(r"[+-]?\d+").all():
+            parsed[col] = parsed[col].astype("Int64")
+        elif written.str.fullmatch(r"(?i)true|false").all():
+            parsed[col] = parsed[col].astype("boolean")
+    return parsed, raw, notes
+
+
+def blank_rows(df: pd.DataFrame, raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
+    """Drop completely blank rows at the END (they are not data) and keep blank rows in between, so that row
+    numbers still match the file (header = row 1). Returns (df, raw, warnings) with a warning for the kept ones."""
+    blank = df.isna().all(axis=1).to_numpy()
+    filled = np.flatnonzero(~blank)
+    end = filled[-1] + 1 if len(filled) else 0
+    df, raw, blank = df.iloc[:end], raw.iloc[:end], blank[:end]
+    if not blank.any():
+        return df, raw, []
+    positions = np.flatnonzero(blank)
+    rows = ", ".join(str(p + 2) for p in positions[:5]) + (", ..." if len(positions) > 5 else "")
+    return df, raw, [f"{len(positions)} completely blank row(s) (row {rows}). They are kept so that row numbers "
+                     "match the file; drop them in Duplicates or Missing values if they are not data."]
 
 
 def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:
@@ -160,9 +200,9 @@ def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:
             df, raw, notes = _read_csv(data)
             frames = [(None, df, raw, notes, False)]
         else:
-            sheets = pd.read_excel(io.BytesIO(data), sheet_name=None, engine="openpyxl")
-            raws = pd.read_excel(io.BytesIO(data), sheet_name=None, engine="openpyxl",
-                                 dtype=object, keep_default_na=False)
+            book = pd.ExcelFile(io.BytesIO(data), engine="openpyxl")   # open the workbook once, parse it twice
+            sheets = pd.read_excel(book, sheet_name=None)
+            raws = pd.read_excel(book, sheet_name=None, dtype=object, keep_default_na=False)
             frames = [(name, df, raws[name], [], True) for name, df in sheets.items()]
     except IngestionError:
         raise
@@ -172,7 +212,8 @@ def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:
     for sheet, df, raw, notes, check_converted in frames:
         if df.empty and len(df.columns) == 0:
             continue  # blank sheet
-        warnings = silent_change_warnings(df, raw, check_converted)  # compare BEFORE renaming columns
+        df, raw, blank_warnings = blank_rows(df, raw)
+        warnings = blank_warnings + silent_change_warnings(df, raw, check_converted)  # BEFORE renaming columns
         df = df.copy()
         df.columns, col_notes = make_columns_unique(df.columns)
         name = stem if sheet is None or len(frames) == 1 else f"{stem}_{sanitize_identifier(sheet, 'sheet')}"

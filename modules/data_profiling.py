@@ -92,7 +92,7 @@ def outlier_summary(df: pd.DataFrame, k: float = IQR_MULTIPLIER) -> pd.DataFrame
 
 
 # ---- text consistency ----
-def _normalize(text: str) -> str:
+def normalize_text(text: str) -> str:
     """Grouping key for text: trim, collapse inner spaces, ignore case AND accents.
     Turkish I/İ/ı all map to 'i' and ş, ğ, ç, ö, ü lose their marks, so 'Eskişehir' and 'Eskisehir',
     or 'ISTANBUL', 'İstanbul' and 'istanbul', land in the same group. Groups are only SUGGESTIONS:
@@ -103,34 +103,36 @@ def _normalize(text: str) -> str:
     return "".join(c for c in text if not unicodedata.combining(c))
 
 
-def _text_columns(df: pd.DataFrame) -> list[str]:
+def text_columns(df: pd.DataFrame) -> list[str]:
     return [c for c in df.columns if is_object_dtype(df[c]) or is_string_dtype(df[c])]
 
 
-def find_text_variants(df: pd.DataFrame) -> pd.DataFrame:
-    """Values that differ only by case, spaces or accents ('Antalya ' vs 'Antalya', 'Eskisehir' vs 'Eskişehir').
-    These look like separate categories to GROUP BY and to Power BI."""
-    rows = []
-    for col in _text_columns(df):
-        counts = df[col].dropna().astype(str).value_counts()
-        groups: dict[str, list[tuple[str, int]]] = {}
-        for value, n in counts.items():
-            groups.setdefault(_normalize(value), []).append((value, int(n)))
-        for items in groups.values():
+def variant_groups(df: pd.DataFrame) -> list[dict]:
+    """Groups of values that differ only by case, spaces or accents ('Antalya ' vs 'Antalya').
+    Each group: {'column': name, 'variants': [(value, row_count), ...]} most frequent first."""
+    groups = []
+    for col in text_columns(df):
+        by_key: dict[str, list[tuple[str, int]]] = {}
+        for value, n in df[col].dropna().astype(str).value_counts().items():
+            by_key.setdefault(normalize_text(value), []).append((value, int(n)))
+        for items in by_key.values():
             if len(items) > 1:
-                items.sort(key=lambda x: -x[1])
-                rows.append({
-                    "column": col,
-                    "variants (value: count)": ", ".join(f"{v!r}: {n}" for v, n in items),  # repr shows spaces
-                    "rows_to_fix": sum(n for _, n in items[1:]),
-                })
+                groups.append({"column": col, "variants": sorted(items, key=lambda x: -x[1])})
+    return groups
+
+
+def find_text_variants(df: pd.DataFrame) -> pd.DataFrame:
+    """variant_groups as a table for display. These values look like separate categories to GROUP BY and Power BI."""
+    rows = [{"column": g["column"],
+             "variants (value: count)": ", ".join(f"{v!r}: {n}" for v, n in g["variants"]),  # repr shows spaces
+             "rows_to_fix": sum(n for _, n in g["variants"][1:])} for g in variant_groups(df)]
     return pd.DataFrame(rows, columns=["column", "variants (value: count)", "rows_to_fix"])
 
 
 def find_extra_spaces(df: pd.DataFrame) -> pd.DataFrame:
     """Text values with leading, trailing or doubled spaces."""
     rows = []
-    for col in _text_columns(df):
+    for col in text_columns(df):
         s = df[col].dropna().astype(str)
         bad = s[s != s.map(lambda v: " ".join(v.split()))]
         if len(bad):

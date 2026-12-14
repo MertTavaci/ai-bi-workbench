@@ -1,8 +1,26 @@
+import hashlib
+
 import pandas as pd
 import streamlit as st
 
 from modules import dax_generator, powerbi_export
 from modules.database_manager import DatabaseManager
+
+
+def _frame_key(df: pd.DataFrame) -> str:
+    """Hash of EVERY cell, the column names and types. Streamlit's own DataFrame hash samples 10,000 rows of a
+    large table, so a change elsewhere could return a stale package."""
+    h = hashlib.sha256(pd.util.hash_pandas_object(df, index=True).to_numpy().tobytes())
+    h.update(repr([(str(c), str(t)) for c, t in df.dtypes.items()]).encode())
+    return h.hexdigest()
+
+
+@st.cache_data(max_entries=4, show_spinner="Building the package...", hash_funcs={pd.DataFrame: _frame_key})
+def _package(df: pd.DataFrame, table: str, rules: dict, log: pd.DataFrame, names: tuple, version: str) -> bytes:
+    """Writing CSV + Parquet + zip is the slow part of this page; Streamlit reruns the page on every click,
+    so the package is rebuilt only when the data, the rules, the log or the chosen measures change."""
+    measures = dax_generator.with_dependencies(dax_generator.generate_measures(df, table, rules), list(names))
+    return powerbi_export.build_export_package(df, table, rules, log, measures, version=version)
 
 
 def render(db: DatabaseManager) -> None:
@@ -42,7 +60,7 @@ def render(db: DatabaseManager) -> None:
     if added:
         st.info("Also included because the chosen measures depend on them: " + ", ".join(added))
 
-    package = powerbi_export.build_export_package(df, table, rules, log, included, version=version.lower())
+    package = _package(df, table, rules, log, tuple(m.name for m in included), version.lower())
     st.subheader("Download")
     st.download_button("⬇ Download Power BI package (.zip)", data=package, file_name=f"{table}_powerbi.zip",
                        mime="application/zip")

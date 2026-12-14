@@ -132,3 +132,46 @@ def test_a_database_held_by_another_process_gives_a_clear_error(tmp_path):
     finally:
         holder.stdin.close()
         holder.wait(timeout=10)
+
+
+def test_huge_results_are_not_loaded_into_memory(db):
+    """400 million rows: only the first max_rows+1 are fetched, so this returns at once."""
+    db._con.execute("CREATE TABLE big AS SELECT range AS a FROM range(20000)")
+    import time
+    start = time.perf_counter()
+    df, _, truncated = db.run_select("SELECT x.a, y.a AS b FROM big x, big y", max_rows=1000)
+    assert time.perf_counter() - start < 10          # loading every row took ~40 s
+    assert len(df) == 1000 and truncated and list(df.columns) == ["a", "b"]
+
+
+def test_empty_result_keeps_its_columns(db):
+    db.load_dataframe(pd.DataFrame({"id": [1]}), "t", "t.csv")
+    df, _, truncated = db.run_select('SELECT * FROM raw."t" WHERE id > 5')
+    assert df.empty and list(df.columns) == ["id"] and not truncated
+
+
+def test_slow_query_is_stopped_after_the_timeout(db, monkeypatch):
+    import config
+    monkeypatch.setattr(config, "SQL_TIMEOUT_SECONDS", 0.5)
+    db._con.execute("CREATE TABLE big AS SELECT range AS a FROM range(20000)")
+    with pytest.raises(ValueError, match="stopped after"):
+        db.run_select("SELECT count(*) FROM big x, big y, big z")
+    assert db.run_select("SELECT 1 AS one")[0]["one"].tolist() == [1]      # the connection still works
+
+
+def test_database_cannot_read_files_even_if_the_validator_is_bypassed(db, tmp_path):
+    import duckdb
+    secret = tmp_path / "secret.csv"
+    secret.write_text("k\nTOPSECRET\n")
+    with pytest.raises(duckdb.Error):
+        db.run_select(f"SELECT * FROM read_csv('{secret.as_posix()}')")
+    with pytest.raises(duckdb.Error):
+        db._con.execute("SET enable_external_access = true")
+
+
+def test_table_names_ending_in_original_are_reserved_for_sql_views(db):
+    """'sales_original' is the SQL view of the untouched 'sales' once it is cleaned, so no dataset may use it."""
+    assert db.load_dataframe(pd.DataFrame({"a": [1]}), "sales_original", "sales_original.csv") == "sales_original_2"
+    db.load_dataframe(pd.DataFrame({"a": [1]}), "sales", "sales.csv")
+    db.save_cleaned("sales", pd.DataFrame({"a": [2]}), pd.DataFrame())
+    assert {"sales", "sales_original", "sales_original_2"} <= set(db.refresh_sql_views()["view"])

@@ -1,5 +1,6 @@
 import streamlit as st
 
+import config
 from modules import ai_assistant, sql_engine
 from modules.database_manager import DatabaseManager
 from modules.sql_validator import validate_sql
@@ -12,7 +13,7 @@ def _load(sql: str) -> None:
 
 def _generate(db: DatabaseManager) -> None:
     """Button callback: ask the AI and put its SQL in the editor for REVIEW. Nothing is executed here."""
-    schema = ai_assistant.schema_overview(db, include_values=st.session_state.get("ai_values", True))
+    schema = ai_assistant.schema_overview(db, include_values=st.session_state.get("ai_values", False))
     result = ai_assistant.ask_for_sql(st.session_state.get("ai_question", ""), schema)
     st.session_state["ai_result"] = result
     if result.sql:
@@ -27,9 +28,12 @@ def _ai_section(db: DatabaseManager, allowed: set[str]) -> None:
             return
         st.text_input("Your question", key="ai_question",
                       placeholder="for example: which city has the highest average satisfaction?")
-        st.checkbox("Include category values (like city names) so the AI spells them correctly",
-                    key="ai_values", value=True,
-                    help="Only distinct values of small text columns are sent. No individual rows are ever sent.")
+        st.checkbox("Also send category values (like city names) so the AI spells them correctly",
+                    key="ai_values", value=False,
+                    help=f"Sends the distinct values of text columns that have {config.AI_MAX_CATEGORY_VALUES} or fewer "
+                         "of them. These are real "
+                         "values from your data (in a small table they can be names), so leave this off unless "
+                         "that is fine. Without it the AI sees only table and column names, types and row counts.")
         st.button("Generate SQL", on_click=_generate, args=(db,))
         result = st.session_state.get("ai_result")
         if result is None:

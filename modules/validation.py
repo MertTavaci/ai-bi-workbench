@@ -2,6 +2,10 @@
 
 The check only REPORTS violations. It never changes or deletes data.
 """
+import csv
+import io
+import re
+
 import numpy as np
 import pandas as pd
 
@@ -74,6 +78,22 @@ def _num(x) -> int | float:
     return int(x) if x.is_integer() else x      # show 1 instead of 1.0 in messages
 
 
+def _join_values(values: list[str]) -> str:
+    """'a, b' for the editor; a value containing a comma or a quote is written in double quotes."""
+    return ", ".join('"' + v.replace('"', '""') + '"' if any(ch in v for ch in ',"\n\r') else v for v in values)
+
+
+def _split_values(text: str) -> list[str]:
+    """Inverse of _join_values: comma-separated, and "İstanbul, Avrupa" in quotes stays one value.
+    Raises csv.Error for a quote that is not closed or is followed by more text, and for a line break
+    outside quotes (it would otherwise split the list and lose its second part)."""
+    text = re.sub(r'"[ \t]+(?=,|$)', '"', text)          # '"a, b" , c': spaces after a closing quote are fine
+    records = list(csv.reader(io.StringIO(text), skipinitialspace=True, strict=True))
+    if len(records) != 1:
+        raise csv.Error("line break outside quotes")
+    return [v.strip() for v in records[0] if v.strip()]
+
+
 def rules_to_rows(rules: dict) -> list[dict]:
     rows = []
     for col, r in rules.items():
@@ -81,7 +101,7 @@ def rules_to_rows(rules: dict) -> list[dict]:
             rows.append({"column": col, "rule": RULE_NUMBER, "min": r["min"], "max": r["max"], "allowed values": None})
         else:
             rows.append({"column": col, "rule": RULE_ALLOWED, "min": None, "max": None,
-                         "allowed values": ", ".join(r["values"])})
+                         "allowed values": _join_values(r["values"])})
     return rows
 
 
@@ -115,7 +135,14 @@ def rules_from_rows(rows: list[dict], columns: list[str]) -> tuple[dict, list[st
             rules[col] = {"type": "range", "min": lo, "max": hi}
         elif kind == RULE_ALLOWED:
             raw = r.get("allowed values")
-            values = [v.strip() for v in str(raw).split(",") if v.strip()] if not _blank(raw) else []
+            try:
+                values = _split_values(str(raw)) if not _blank(raw) else []
+            except csv.Error as exc:
+                errors.append(f"{col}: remove the line break, or put the value that contains it in double quotes."
+                              if "line break" in str(exc) else
+                              f'{col}: check the double quotes. Put a value in quotes only as a whole, like '
+                              '"İstanbul, Avrupa", and write a quote inside it twice ("").')
+                continue
             if not values:
                 errors.append(f"{col}: list at least one allowed value, separated by commas.")
                 continue

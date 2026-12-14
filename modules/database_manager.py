@@ -113,6 +113,10 @@ class DatabaseManager:
                     sql_text VARCHAR NOT NULL,
                     saved_at TIMESTAMP DEFAULT current_timestamp
                 )""")
+            # Defence in depth behind the SQL validator: the database itself may not read or write files
+            # other than its own (read_csv, COPY, ATTACH...), and the setting cannot be switched back on.
+            self._con.execute("SET enable_external_access = false")
+            self._con.execute("SET lock_configuration = true")
 
     def close(self) -> None:
         with self._lock:
@@ -130,8 +134,10 @@ class DatabaseManager:
         return rows[0][0] > 0
 
     def unique_table_name(self, base: str) -> str:
+        """base, or base_2, base_3... if taken. Names ending in '_original' are reserved: refresh_sql_views uses
+        '<table>_original' for the untouched copy of a cleaned table."""
         name, n = base, 1
-        while self.table_exists(name):
+        while self.table_exists(name) or name.endswith("_original"):
             n += 1
             name = f"{base}_{n}"
         return name
@@ -314,7 +320,8 @@ class DatabaseManager:
 
     def run_select(self, sql: str, max_rows: int = config.SQL_MAX_ROWS) -> tuple[pd.DataFrame, float, bool]:
         """Run ONE read-only statement. Returns (rows, milliseconds, truncated).
-        Second line of defence: DuckDB's own parser must also classify it as a SELECT."""
+        Second line of defence: DuckDB's own parser must also classify it as a SELECT.
+        Only the first max_rows + 1 rows are fetched, and the query is stopped after config.SQL_TIMEOUT_SECONDS."""
         with self._lock:
             try:
                 statements = self._con.extract_statements(sql)
@@ -323,10 +330,31 @@ class DatabaseManager:
                 statements = None   # older DuckDB without this helper: the SQLGlot check still applies
             if statements is not None and (len(statements) != 1 or statements[0].type != select_type):
                 raise ValueError("Only a single SELECT statement is allowed.")
+            timer = threading.Timer(config.SQL_TIMEOUT_SECONDS, self._con.interrupt)
             start = time.perf_counter()
-            df = self._con.execute(sql).df()        # .df() consumes the whole result, freeing the connection
+            timer.start()
+            try:
+                self._con.execute(sql)
+                # Stream the result in chunks of 2,048 rows and stop once we have more than max_rows.
+                # The unread rest is discarded by the next execute(). The first chunk is kept even when
+                # empty: it carries the column names.
+                chunks = [self._con.fetch_df_chunk(1)]
+                fetched = len(chunks[0])
+                while fetched <= max_rows:
+                    chunk = self._con.fetch_df_chunk(1)
+                    if chunk.empty:
+                        break
+                    chunks.append(chunk)
+                    fetched += len(chunk)
+            except duckdb.InterruptException as exc:
+                raise ValueError(f"The query was stopped after {config.SQL_TIMEOUT_SECONDS} seconds. "
+                                 "Add a WHERE, a LIMIT or fewer joins to make it faster.") from exc
+            finally:
+                timer.cancel()
+                timer.join()     # if it fired at the very end, let interrupt() finish while we still hold the lock
             elapsed_ms = (time.perf_counter() - start) * 1000
-        return df.head(max_rows), elapsed_ms, len(df) > max_rows
+        df = pd.concat(chunks, ignore_index=True) if len(chunks) > 1 else chunks[0]
+        return df.head(max_rows), elapsed_ms, fetched > max_rows
 
     def log_query(self, sql: str, source: str, succeeded: bool, duration_ms: float | None) -> None:
         with self._lock:
