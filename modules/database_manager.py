@@ -31,12 +31,25 @@ def _blank_to_none(value):
     return None if value is None or (isinstance(value, float) and value != value) else value
 
 
+class DatabaseLocked(Exception):
+    """The database file is already open in another process (usually a second app window)."""
+
+
 class DatabaseManager:
     def __init__(self, path: Path | str = config.DB_PATH):
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.path = str(path)
-        self._con = duckdb.connect(self.path)
+        try:
+            self._con = duckdb.connect(self.path)
+        except duckdb.IOException as exc:
+            # DuckDB lets only one process open a database file at a time.
+            text = str(exc).lower()
+            if "another process" in text or "lock" in text:
+                raise DatabaseLocked(
+                    f"The database {self.path} is already open in another process, probably another "
+                    "BI Workbench window. Close it (or its console window) and reload this page.") from exc
+            raise
         # Streamlit runs scripts in multiple threads; a DuckDB connection is not
         # safe for concurrent use, so every operation takes this lock.
         self._lock = threading.RLock()
