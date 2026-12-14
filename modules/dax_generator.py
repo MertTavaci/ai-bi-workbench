@@ -15,8 +15,16 @@ from dataclasses import dataclass, field
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_datetime64_any_dtype, is_numeric_dtype, is_object_dtype, is_string_dtype
 
+from modules.data_profiling import normalize_text
+
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 YES_WORDS = {"evet", "yes", "true", "e", "y"}
+# Sales columns are recognised by name (after normalize_text, so "SATIŞ TUTARI" -> "satis tutari"). A word matches
+# the start of a word in the column name: "revenue_tl", "Satışlar" and "Tutarı" all count.
+REVENUE_WORDS = ("revenue", "sales", "sale", "amount", "turnover", "gelir", "ciro", "satis", "tutar")
+QUANTITY_WORDS = ("quantity", "qty", "units", "adet", "miktar")
+PRICE_WORDS = ("price", "fiyat", "birim")        # a unit price is not added up, even in "Satış Fiyatı"
+ORDER_WORDS = ("order", "siparis", "invoice", "fatura", "transaction")
 NO_WORDS = {"hayir", "hayır", "no", "false", "h", "n"}
 
 
@@ -80,6 +88,24 @@ def _yes_no_column(s: pd.Series) -> str | None:
     return positives[0] if positives else None
 
 
+def _name_has(column: str, words: tuple[str, ...]) -> bool:
+    tokens = re.split(r"[^a-z0-9]+", normalize_text(str(column)))
+    return any(tok.startswith(w) for tok in tokens if tok for w in words)
+
+
+def _order_column(df: pd.DataFrame, date_col: str | None) -> str | None:
+    """A column named like an order/invoice number ("order_id", "Fatura No"). Not a date, not an amount or quantity
+    ("Order Amount"), and if numeric then whole numbers only."""
+    for c in df.columns:
+        s = df[c]
+        if c == date_col or is_iso_date_column(s) or not _name_has(c, ORDER_WORDS):
+            continue
+        if _name_has(c, REVENUE_WORDS + QUANTITY_WORDS) or (is_numeric_dtype(s) and not (s.dropna() % 1 == 0).all()):
+            continue
+        return c
+    return None
+
+
 def _scale(df: pd.DataFrame, col: str, rules: dict) -> tuple[float, float, bool] | None:
     """(min, max, from_rule). Uses the saved validity rule when there is one, otherwise infers a small integer scale."""
     r = rules.get(col)
@@ -118,6 +144,7 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None) -
             date_col = c
             break
 
+    revenue_col = None
     for c in df.columns:
         s = df[c]
         if c == id_col or c == date_col:
@@ -125,6 +152,12 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None) -
         col = dax_col(table, c)
 
         if is_numeric_dtype(s) and not is_bool_dtype(s):
+            if not _name_has(c, PRICE_WORDS) and (_name_has(c, REVENUE_WORDS) or _name_has(c, QUANTITY_WORDS)):
+                add(f"Total {c}", f"SUM({col})", f"Sum of {c} over the rows in view (blanks count as nothing).", [col],
+                    "Chosen because the column name looks like an amount or a quantity. Check that adding it up "
+                    "makes sense (a running balance, for example, should not be summed).")
+                if revenue_col is None and _name_has(c, REVENUE_WORDS):
+                    revenue_col = c
             add(f"Average {c}", f"AVERAGE({col})",
                 f"Average of {c}. Blank cells are ignored (they are not treated as 0), exactly like AVG in SQL.", [col],
                 "Blank values are excluded from the average.")
@@ -165,6 +198,22 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None) -
                 f"Share of answered rows where {c} is {positive}. Blank rows are left out of the denominator.", [col],
                 "Assumes the exact spelling shown. Run the app's text check first so variants like 'evet ' do not split the count.")
 
+    if revenue_col:
+        total = f"Total {revenue_col}"
+        order_col = _order_column(df, date_col)
+        if order_col:
+            add("Total Orders", f"DISTINCTCOUNT({dax_col(table, order_col)})",
+                f"Number of different orders ({order_col}). An order with several lines is counted once.",
+                [dax_col(table, order_col)], f"Assumes {order_col} identifies an order (chosen by its name).")
+            add("Average Order Value", f"DIVIDE({dax_ref(total)}, {dax_ref('Total Orders')})",
+                f"{total} divided by the number of orders. DIVIDE returns blank instead of an error when there are none.",
+                [total, "Total Orders"], "Depends on the two measures it references.")
+        else:
+            add("Average Order Value", f"DIVIDE({dax_ref(total)}, {dax_ref('Total Rows')})",
+                f"{total} divided by the number of rows.", [total, "Total Rows"],
+                "No order number column was found, so this assumes one row is one order. If an order can have several "
+                "rows, add the order number column and use DISTINCTCOUNT instead.")
+
     if date_col:
         dcol = dax_col(table, date_col)
         months = pd.to_datetime(df[date_col], errors="coerce").dt.to_period("M").nunique()
@@ -181,6 +230,13 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None) -
         add("Rows MoM %", f"DIVIDE({dax_ref('Total Rows')} - {dax_ref('Rows Prev Month')}, {dax_ref('Rows Prev Month')})",
             "Month-over-month change in Total Rows. DIVIDE returns blank instead of an error when the previous month is 0.",
             ["Total Rows", "Rows Prev Month"], "Depends on Rows Prev Month." + warn)
+        if revenue_col:
+            total, prev = f"Total {revenue_col}", f"Total {revenue_col} Prev Month"
+            add(prev, f"CALCULATE({dax_ref(total)}, PREVIOUSMONTH('Date'[Date]))",
+                f"{total} in the previous calendar month.", ["Date", total],
+                "Needs the Date table and its relationship." + warn)
+            add(f"{total} MoM %", f"DIVIDE({dax_ref(total)} - {dax_ref(prev)}, {dax_ref(prev)})",
+                f"Month-over-month change in {total}.", [total, prev], f"Depends on {prev}." + warn)
     return measures
 
 

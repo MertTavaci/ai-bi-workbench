@@ -94,3 +94,66 @@ def test_dependencies_keep_the_generated_order():
     picked = d.with_dependencies(ms, ["NPS (Tavsiye (0-10))"])
     order = [m.name for m in ms]
     assert [m.name for m in picked] == sorted((m.name for m in picked), key=order.index)
+
+
+def sales():
+    n = 12
+    return pd.DataFrame({
+        "order_id": [f"O{i // 2:03d}" for i in range(n)],         # two lines per order
+        "order_date": ["2026-0%d-15" % (i % 3 + 1) for i in range(n)],
+        "product": ["A", "B", "C"] * 4,
+        "quantity": [1, 2, 3] * 4,
+        "unit_price": [10.0, 20.0, 5.5] * 4,
+        "revenue": [10.0, 40.0, 16.5] * 4,
+    })
+
+
+def test_sales_table_gets_revenue_orders_and_average_order_value():
+    m = by_name(d.generate_measures(sales(), "sales"))
+    assert m["Total revenue"].dax == "SUM('sales'[revenue])"
+    assert m["Total quantity"].dax == "SUM('sales'[quantity])"
+    assert "Total unit_price" not in m                    # adding up unit prices means nothing
+    assert m["Total Orders"].dax == "DISTINCTCOUNT('sales'[order_id])"
+    assert m["Average Order Value"].dax == "DIVIDE([Total revenue], [Total Orders])"
+    assert m["Average Order Value"].requires == ["Total revenue", "Total Orders"]
+
+
+def test_monthly_revenue_change_uses_the_date_table():
+    ms = d.generate_measures(sales(), "sales")
+    m = by_name(ms)
+    assert m["Total revenue Prev Month"].dax == "CALCULATE([Total revenue], PREVIOUSMONTH('Date'[Date]))"
+    assert m["Total revenue MoM %"].dax == ("DIVIDE([Total revenue] - [Total revenue Prev Month], "
+                                           "[Total revenue Prev Month])")
+    chosen = [x.name for x in d.with_dependencies(ms, ["Total revenue MoM %"])]
+    assert {"Date", "Total revenue", "Total revenue Prev Month", "Total revenue MoM %"} <= set(chosen)
+
+
+def test_turkish_sales_column_names():
+    df = pd.DataFrame({"Fatura No": ["F1", "F1", "F2", "F3", "F4", "F5"],
+                       "SATIŞ TUTARI": [100.0, 50.0, 80.0, 20.0, 10.0, 5.0],
+                       "Adet": [1, 1, 2, 1, 1, 1]})
+    m = by_name(d.generate_measures(df, "satis"))
+    assert m["Total SATIŞ TUTARI"].dax == "SUM('satis'[SATIŞ TUTARI])"
+    assert m["Total Adet"].dax == "SUM('satis'[Adet])"
+    assert m["Total Orders"].dax == "DISTINCTCOUNT('satis'[Fatura No])"
+
+
+def test_without_an_order_column_average_order_value_says_it_assumes_one_row_per_order():
+    df = sales().drop(columns="order_id")
+    m = by_name(d.generate_measures(df, "sales"))
+    assert "Total Orders" not in m
+    aov = m["Average Order Value"]
+    assert aov.dax == "DIVIDE([Total revenue], [Total Rows])" and "one row is one order" in aov.assumptions
+
+
+def test_survey_table_gets_no_sales_measures():
+    names = {m.name for m in d.generate_measures(survey(), "test_6", RULES)}
+    assert not {n for n in names if n.startswith("Total ") and n != "Total Rows"}
+    assert "Average Order Value" not in names
+
+
+def test_order_column_is_not_an_amount_or_a_date():
+    df = sales().rename(columns={"revenue": "Order Amount"}).drop(columns="order_id")
+    m = by_name(d.generate_measures(df, "s"))
+    assert m["Total Order Amount"].dax == "SUM('s'[Order Amount])"
+    assert "Total Orders" not in m                          # order_date and Order Amount are not order numbers
