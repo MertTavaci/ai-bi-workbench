@@ -6,6 +6,7 @@ Pure pandas and the standard library, so it is fully unit-tested without Power B
 from __future__ import annotations
 
 import io
+import re
 import zipfile
 
 import pandas as pd
@@ -15,6 +16,9 @@ from modules.dax_generator import Measure, format_dax_file, is_iso_date_column
 
 
 # ---------- Power Query (M) ----------
+DATE_ONLY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
 def m_type(s: pd.Series) -> str:
     if is_bool_dtype(s):
         return "type logical"
@@ -26,7 +30,9 @@ def m_type(s: pd.Series) -> str:
         values = s.dropna()
         return "Int64.Type" if len(values) and (values % 1 == 0).all() else "type number"
     if is_iso_date_column(s):
-        return "type date"
+        # "2026-09-01" -> date; "2026-09-01 10:30" has a time part that a date conversion rejects -> datetime
+        dates_only = s.dropna().astype(str).str.strip().str.match(DATE_ONLY).all()
+        return "type date" if dates_only else "type datetime"
     return "type text"
 
 
