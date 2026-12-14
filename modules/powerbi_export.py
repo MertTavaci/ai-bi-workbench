@@ -12,7 +12,7 @@ import zipfile
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_datetime64_any_dtype, is_float_dtype, is_integer_dtype
 
-from modules.dax_generator import Measure, format_dax_file, is_iso_date_column
+from modules.dax_generator import ISO_DATE, Measure, format_dax_file, is_iso_date_column
 
 # ---------- Power Query (M) ----------
 DATE_ONLY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -29,9 +29,11 @@ def m_type(s: pd.Series) -> str:
         values = s.dropna()
         return "Int64.Type" if len(values) and (values % 1 == 0).all() else "type number"
     if is_iso_date_column(s):
-        # "2026-09-01" -> date; "2026-09-01 10:30" has a time part that a date conversion rejects -> datetime
-        dates_only = s.dropna().astype(str).str.strip().str.match(DATE_ONLY).all()
-        return "type date" if dates_only else "type datetime"
+        # "2026-09-01" -> date; "2026-09-01 10:30" has a time part that a date conversion rejects -> datetime.
+        # Only a value WITH a time part decides; a stray non-date value does not.
+        values = s.dropna().astype(str).str.strip()
+        has_time = (values.str.match(ISO_DATE) & ~values.str.match(DATE_ONLY)).any()
+        return "type datetime" if has_time else "type date"
     return "type text"
 
 
