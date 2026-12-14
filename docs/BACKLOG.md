@@ -24,7 +24,11 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-022 | P2 | Idea | A | Büyük tablolarda Data Explorer performansı | Profil her rerun'da yeniden hesaplanıyor; Power BI paketi sayfa ilk açıldığında üretiliyor (indirmede değil). Kesilen SQL sonucunun akışı sonraki sorguya kadar açık kalıyor (gözlenen sorun yok). |
 | BL-023 | P3 | Idea | A | Excel'de aradaki boş satır tam sayı kolonu ondalığa çeviriyor | Eskiden beri var; CSV artık yazılı metne bakıp Int64 kullanıyor, Excel aynı yaklaşımı alabilir. |
 | BL-024 | P3 | Idea | A | Evet/hayır kolonunda boşları değerle doldurma | Şimdilik anlaşılır bir mesajla engelleniyor (çökme yok); true/false girişi desteklenebilir. |
-| BL-018 | P2 | Idea | R | Phase 4 kararı | Data modeling yapılacak mı? Kapsam: anahtar adayları, ilişki tespiti, star schema. Q-01. |
+| BL-018 | P2 | Idea | R | Phase 4 kararı | Data modeling yapılacak mı? Kapsam: anahtar adayları, ilişki tespiti, star schema. Q-01. Normal sohbette bir `data_modeling` modülü, `ui/data_model.py`, 8 test ve demo veri üreticisi yazıldı ama zip hiç uygulanmadı (2026-12-15'te diskte yok). Yapılırsa sıfırdan, şu bilinen tuzaklarla: tam sayı değerli olmayan float kolon anahtar sanılmasın; küçük tam sayı ID'ler tesadüfen örtüşüp sahte ilişki üretmesin (ad benzerliği şartı). Eksik kalanlar: kullanıcının ilişkiyi onaylaması ve `meta` altında saklanması, Power BI paketine ilişki dokümantasyonu. |
+| BL-025 | P2 | Idea | U | DAX: satış tablosu ölçüleri | Üretici anket odaklı. Tutar kolonları için `Total Revenue = SUM(...)`, Total Orders, Average Order Value, aylık gelir değişimi; sonra Power BI'da doğrulama. |
+| BL-026 | P2 | Idea | U | Power BI doğrulamasının kalanı | Sohbet döneminde kısmi doğrulama yapıldı (eski kodla, çalışan anketi): paket import edildi, Total Rows = 150 ve bir ortalama = 4.4899 SQL ile aynı, yenileme sonrası düzeltmeler göründü. Doğrulanmayan: NPS, top-box, Evet %, Date tablosu ilişkisi, MoM. Güncel kodla tekrar edilince README'deki "not verified" ifadesi güncellenir. |
+| BL-027 | P2 | Idea | U | Gerçek API ile AI doğrulaması | Gerçek anahtarla bir soru, prompt gösterimi ve en az bir hata mesajı (ör. geçersiz anahtar). API, Claude Pro'dan ayrı faturalanır. |
+| BL-028 | P3 | Idea | U | Repo public olmadan önce kontrol | `test.xlsx` 2026-12-15'te bakıldı: isim/iletişim yok, katılımcılar R### kodlu; verinin gerçek olup olmadığını kullanıcı teyit etsin. Commit e-postasını GitHub noreply adresine geçirmeyi değerlendir (geçmiş değişmez). README'ye ekran görüntüsü, GitHub About ve topics. README'de "All rights reserved" ve Known limitations zaten var. |
 
 ## Fikir havuzu (Idea)
 
@@ -32,12 +36,12 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 |---|---|---|
 | IDEA-01 | R | Metin olarak saklanan tarihleri tespit et ve onaylı dönüştür (README "Known limitations"). |
 | IDEA-02 | R | Kolonlar arası kurallar (ör. bitiş ≥ başlangıç). |
-| IDEA-03 | R | Gerçek yazım hataları (Istnbul) ve eş anlamlılar için AI önerisi — yine kullanıcı onaylı. |
+| IDEA-03 | R | Gerçek yazım hataları (Istnbul) ve eş anlamlılar için AI önerisi — yine kullanıcı onaylı. Kanıt: çalışan anketinde `Yazılm`, `İnsan Kaynakalrı` Text check'ten kaçtı, yalnızca allowed values kuralı yakaladı; Power BI'da sahte departman olarak göründü. Yön: benzerlik önerisi + insan onayı. |
 | IDEA-04 | R | Anahtar kolona göre yakın-tekrar (near-duplicate) tespiti. |
 | IDEA-05 | R | SQL sonuçlarından hızlı grafik (önce `st.bar_chart` vb. yerleşik grafikler; plotly D-12 ile kaldırıldı, geri eklemek R16 gerektirir). |
 | IDEA-06 | R | AI: sorgu sonucunu sade dille açıklama (sonucu uydurmadan, yalnızca dönen tabloyu özetleyerek). |
 | IDEA-07 | R | `.pbip`/TMDL üretimi — ancak Power BI'da doğrulama yolu bulunursa. |
-| IDEA-08 | R | Demo veri seti + kısa video (Faz 6). |
+| IDEA-08 | R | Demo veri seti + kısa video (Faz 6). Sohbetteki tasarım: customers / products / sales; kasıtlı sorunlar: yazım varyantları, tekrar satırlar, boş revenue, quantity 0 / -2 / 99, orphan `C999` ve `P099`. Faz 4 yapılırsa onunla birlikte. |
 
 ## Tamamlananlar
 

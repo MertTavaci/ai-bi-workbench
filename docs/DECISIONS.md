@@ -21,3 +21,4 @@ Her kayıt kısa: bağlam, karar, sonuç. Bir kararı değiştirmek için eskisi
 
 ## Açık sorular (karar bekliyor)
 - Q-01: Roadmap sırası — Phase 4 (data modeling) atlandı, Phase 5 yapıldı. Phase 4 yapılacak mı, kapsamı ne? (BL-018)
+  Not (2026-12-15): Sohbette yazılan Faz 4 kodu projeye hiç girmedi; karar verilirse sıfırdan yazılır (ayrıntı BL-018).
