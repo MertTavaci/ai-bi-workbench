@@ -136,7 +136,23 @@ def _read_csv(data: bytes) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
             notes.append("Delimiter detection failed; assumed comma.")
             return pd.read_csv(io.StringIO(text), **kwargs)
 
-    return read(), read(dtype=str, keep_default_na=False), notes
+    # Keep blank lines: dropping them would shift every later row number away from the file's.
+    return read(skip_blank_lines=False), read(dtype=str, keep_default_na=False, skip_blank_lines=False), notes
+
+
+def blank_rows(df: pd.DataFrame, raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
+    """Drop completely blank rows at the END (they are not data) and keep blank rows in between, so that row
+    numbers still match the file (header = row 1). Returns (df, raw, warnings) with a warning for the kept ones."""
+    blank = df.isna().all(axis=1).to_numpy()
+    filled = np.flatnonzero(~blank)
+    end = filled[-1] + 1 if len(filled) else 0
+    df, raw, blank = df.iloc[:end], raw.iloc[:end], blank[:end]
+    if not blank.any():
+        return df, raw, []
+    positions = np.flatnonzero(blank)
+    rows = ", ".join(str(p + 2) for p in positions[:5]) + (", ..." if len(positions) > 5 else "")
+    return df, raw, [f"{len(positions)} completely blank row(s) (row {rows}). They are kept so that row numbers "
+                     "match the file; drop them in Duplicates or Missing values if they are not data."]
 
 
 def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:
@@ -160,9 +176,9 @@ def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:
             df, raw, notes = _read_csv(data)
             frames = [(None, df, raw, notes, False)]
         else:
-            sheets = pd.read_excel(io.BytesIO(data), sheet_name=None, engine="openpyxl")
-            raws = pd.read_excel(io.BytesIO(data), sheet_name=None, engine="openpyxl",
-                                 dtype=object, keep_default_na=False)
+            book = pd.ExcelFile(io.BytesIO(data), engine="openpyxl")   # open the workbook once, parse it twice
+            sheets = pd.read_excel(book, sheet_name=None)
+            raws = pd.read_excel(book, sheet_name=None, dtype=object, keep_default_na=False)
             frames = [(name, df, raws[name], [], True) for name, df in sheets.items()]
     except IngestionError:
         raise
@@ -172,7 +188,8 @@ def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:
     for sheet, df, raw, notes, check_converted in frames:
         if df.empty and len(df.columns) == 0:
             continue  # blank sheet
-        warnings = silent_change_warnings(df, raw, check_converted)  # compare BEFORE renaming columns
+        df, raw, blank_warnings = blank_rows(df, raw)
+        warnings = blank_warnings + silent_change_warnings(df, raw, check_converted)  # BEFORE renaming columns
         df = df.copy()
         df.columns, col_notes = make_columns_unique(df.columns)
         name = stem if sheet is None or len(frames) == 1 else f"{stem}_{sanitize_identifier(sheet, 'sheet')}"

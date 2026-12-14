@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from modules.data_ingestion import IngestionError, ingest_file, make_columns_unique, sanitize_identifier
+from modules.validation import validate
 
 
 def test_sanitize_turkish_and_symbols():
@@ -94,3 +95,33 @@ def test_friendly_column_names():
         "memnuniyet_1_5", "sehir", "yas_grubu", "tekrar_alim_niyeti"]
     assert friendly_column_names(["A b", "a_b", "A-B"]) == ["a_b", "a_b_2", "a_b_3"]
     assert friendly_column_names(["!!!"]) == ["column_1"]
+
+
+def test_blank_lines_inside_a_csv_keep_row_numbers_matching_the_file():
+    # header = row 1, "1,3" = row 2, blank = row 3, "2,99" = row 4; trailing blank lines are dropped
+    t = ingest_file("x.csv", b"id,score\n1,3\n\n2,99\n\n\n")[0]
+    assert len(t.df) == 3 and t.df["score"].isna().tolist() == [False, True, False]
+    report = validate(t.df, {"score": {"type": "range", "min": 1, "max": 5}})
+    assert report["excel_row"].tolist() == [4]
+    assert any("row 3" in w and "blank" in w for w in t.warnings)
+
+
+def test_excel_blank_rows_are_reported_and_trailing_ones_dropped():
+    from openpyxl import Workbook
+    wb = Workbook()
+    for row in [("id", "score"), (1, 3), (None, None), (2, 99), (None, None)]:
+        wb.active.append(row)
+    buf = io.BytesIO()
+    wb.save(buf)
+    t = ingest_file("x.xlsx", buf.getvalue())[0]
+    assert len(t.df) == 3
+    assert any("row 3" in w and "blank" in w for w in t.warnings)
+
+
+def test_streamlit_upload_limit_matches_config():
+    import pathlib
+    import tomllib
+
+    import config
+    toml = tomllib.loads((pathlib.Path(config.BASE_DIR) / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
+    assert toml["server"]["maxUploadSize"] == config.MAX_UPLOAD_MB
