@@ -4,8 +4,8 @@ A desktop-accessible web app for preparing data and querying it with SQL, built 
 to practise Python, SQL, ETL, data quality and BI engineering.
 Built by an analyst learning to build analytical tools, with every feature checked against real data.
 
-**Status:** Phases 1-2 of 6 (data preparation and SQL Workbench). AI features, data modeling, DAX and
-Power BI export are planned (see Roadmap) and are not implemented yet.
+**Status:** data preparation, SQL Workbench, AI-assisted SQL, DAX generation and a Power BI export package
+are implemented. Data modeling (keys, relationships, star schema) is not built yet (see Roadmap).
 
 ## What it does today
 
@@ -27,6 +27,16 @@ Power BI export are planned (see Roadmap) and are not implemented yet.
   table functions and file paths are rejected, and DuckDB's own parser is used as a second check
 - Simplified column names (`Memnuniyet (1-5)` becomes `memnuniyet_1_5`) with a visible mapping
 
+**Power BI export**
+- Suggests DAX measures from the shape of the data: row and distinct-ID counts, averages, blanks, top-box %
+  for rating scales, NPS for 0-10 scales, yes/no shares, and a Date table with month-over-month measures
+- Each measure comes with an explanation and its assumptions; choosing a measure also includes the measures it
+  depends on (NPS needs Promoters % and Detractors %)
+- Downloads a .zip with the data (CSV, plus Parquet when pyarrow is installed), a Power Query (M) script with
+  column types, the DAX file, a data dictionary and, for the cleaned version, the cleaning log
+- It does not create a .pbix or .pbip file, and the DAX has not been run inside Power BI by the app:
+  the README in the package lists the import steps and asks you to check the numbers
+
 ## Design principles
 - Never change data without making it visible and approved; always keep the original
 - Validate before executing SQL, and never invent analytical results
@@ -39,7 +49,8 @@ Power BI export are planned (see Roadmap) and are not implemented yet.
     app.py            Streamlit entry point
     config.py         settings
     modules/          data_ingestion, data_profiling, data_cleaning, validation,
-                      database_manager (all DuckDB access), sql_validator, sql_engine
+                      database_manager (all DuckDB access), sql_validator, sql_engine,
+                      ai_assistant, dax_generator, powerbi_export
     ui/               Streamlit pages
     tests/            pytest suite
 
@@ -55,6 +66,15 @@ and `meta` (catalogue, transformation log, query history, saved queries).
 ## Test
     python -m pytest -v
 
+## AI assistant (optional)
+Ask a question in plain English and the app drafts SQL with the Claude API.
+- The model sees only structure: table and column names, types, row counts and, optionally, the values of
+  small text columns. Individual rows are never sent, and an expander shows exactly what was sent.
+- The SQL is checked by the same SQLGlot validator as hand-written queries (single read-only SELECT,
+  known tables only) and is placed in the editor for review. It never runs automatically.
+- Without an API key the app works unchanged; the AI box explains how to enable it.
+- Tested with a fake client, so the suite runs without a key, network or cost.
+
 ## Known limitations
 - The text check finds spelling variants (case, spaces, accents). It does not detect real typos
   (Istnbul) or synonyms (Online vs Internet); those need a person or AI assistance.
@@ -63,13 +83,16 @@ and `meta` (catalogue, transformation log, query history, saved queries).
 - Rules cover number ranges and allowed lists; there are no rules that compare columns.
 - Duplicate detection finds fully identical rows only.
 - SQL results are capped at 1,000 rows. Built for single-user local use.
-- AI features, data modeling, DAX and Power BI exports are not built yet (see Roadmap).
+- Data modeling (key and relationship detection, star schema) is not built yet (see Roadmap).
+- Power BI: the package is imported by hand and the generated DAX is not verified inside Power BI.
 
 
 ## Roadmap
-3. Claude API: schema-aware text-to-SQL with validation and user approval before execution
+1. Data preparation: upload, profiling, validity rules, reviewed cleaning (done)
+2. SQL Workbench with read-only validation (done)
+3. Claude API: schema-aware text-to-SQL with validation and user approval before execution (done)
 4. Data modeling: key and relationship detection, star schema recommendations
-5. Power BI: DAX measure generator, dashboard preview, CSV/Parquet/Power Query exports
+5. Power BI: DAX measure generator, CSV/Parquet/Power Query export package (done)
 6. Hardening, documentation, demo dataset and video
 
 ## License

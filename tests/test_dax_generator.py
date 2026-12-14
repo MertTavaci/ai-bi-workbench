@@ -1,0 +1,96 @@
+import pandas as pd
+
+from modules import dax_generator as d
+
+
+def survey():
+    n = 30
+    return pd.DataFrame({
+        "Katılımcı No": [f"R{i:03d}" for i in range(n)],
+        "Tarih": ["2026-09-%02d" % (i % 28 + 1) for i in range(n)],
+        "Şehir": ["Ankara", "İzmir", "Bursa"] * 10,
+        "Memnuniyet (1-5)": [float(i % 5 + 1) for i in range(n)],
+        "Tavsiye (0-10)": [float(i % 11) for i in range(n)],
+        "Tekrar alım niyeti": ["Evet", "Hayır"] * 15,
+    }).assign(**{"Memnuniyet (1-5)": lambda x: x["Memnuniyet (1-5)"].where(x.index != 3)})
+
+
+RULES = {"Memnuniyet (1-5)": {"type": "range", "min": 1, "max": 5},
+         "Tavsiye (0-10)": {"type": "range", "min": 0, "max": 10}}
+
+
+def by_name(ms):
+    return {m.name: m for m in ms}
+
+
+def test_quoting_helpers():
+    assert d.dax_table("my table's") == "'my table''s'"
+    assert d.dax_col("t", "Memnuniyet (1-5)") == "'t'[Memnuniyet (1-5)]"
+    assert d.dax_col("t", "a]b") == "'t'[a]]b]"
+    assert d.dax_str('say "hi"') == '"say ""hi"""'
+    assert d.dax_ref("NPS (x)") == "[NPS (x)]"
+
+
+def test_expected_measures_for_a_survey_table():
+    m = by_name(d.generate_measures(survey(), "test_6", RULES))
+    assert m["Total Rows"].dax == "COUNTROWS('test_6')"
+    assert m["Distinct Katılımcı No"].dax == "DISTINCTCOUNT('test_6'[Katılımcı No])"
+    assert m["Average Memnuniyet (1-5)"].dax == "AVERAGE('test_6'[Memnuniyet (1-5)])"
+    assert "Missing Memnuniyet (1-5)" in m and "Missing Tavsiye (0-10)" not in m      # only where blanks exist
+    assert "Top-box % (Memnuniyet (1-5))" in m
+    assert "NPS (Tavsiye (0-10))" in m and "Evet % (Tekrar alım niyeti)" in m
+    assert "Average Şehir" not in m                                                    # text columns get no average
+
+
+def test_nps_uses_isblank_guard_and_references_its_parts():
+    m = by_name(d.generate_measures(survey(), "t", RULES))
+    assert "NOT ISBLANK" in m["Promoters % (Tavsiye (0-10))"].dax
+    assert "NOT ISBLANK" in m["Detractors % (Tavsiye (0-10))"].dax
+    nps = m["NPS (Tavsiye (0-10))"]
+    assert "[Promoters % (Tavsiye (0-10))]" in nps.dax and "[Detractors % (Tavsiye (0-10))]" in nps.dax
+
+
+def test_every_expression_has_balanced_brackets_and_quotes():
+    for m in d.generate_measures(survey(), "t", RULES):
+        assert m.dax.count("(") == m.dax.count(")"), m.name
+        assert m.dax.count("[") == m.dax.count("]"), m.name
+        assert m.dax.count('"') % 2 == 0, m.name
+
+
+def test_date_table_and_time_intelligence_with_one_month_warning():
+    m = by_name(d.generate_measures(survey(), "t", RULES))
+    assert m["Date"].kind == "table" and "CALENDAR(MIN('t'[Tarih]), MAX('t'[Tarih]))" in m["Date"].dax
+    assert "PREVIOUSMONTH" in m["Rows Prev Month"].dax
+    assert "only 1 month" in m["Rows MoM %"].assumptions
+
+
+def test_no_date_measures_without_a_date_column():
+    df = survey().drop(columns=["Tarih"])
+    names = {x.name for x in d.generate_measures(df, "t", RULES)}
+    assert "Date" not in names and "Rows MoM %" not in names
+
+
+def test_scale_is_inferred_when_there_is_no_rule_and_labelled_so():
+    m = by_name(d.generate_measures(survey(), "t", {}))
+    assert "INFERRED" in m["NPS (Tavsiye (0-10))"].assumptions or "INFERRED" in m["Promoters % (Tavsiye (0-10))"].assumptions
+
+
+def test_dax_file_has_comments_and_every_measure():
+    ms = d.generate_measures(survey(), "t", RULES)
+    text = d.format_dax_file(ms, "t")
+    assert "// Measure: Total Rows" in text and "Total Rows =\n    COUNTROWS('t')" in text
+    assert all(m.name in text for m in ms)
+
+
+def test_choosing_a_measure_also_includes_what_it_depends_on():
+    ms = d.generate_measures(survey(), "t", RULES)
+    picked = {m.name for m in d.with_dependencies(ms, ["NPS (Tavsiye (0-10))", "Rows MoM %"])}
+    assert picked == {"NPS (Tavsiye (0-10))", "Promoters % (Tavsiye (0-10))", "Detractors % (Tavsiye (0-10))",
+                      "Rows MoM %", "Rows Prev Month", "Total Rows", "Date"}
+
+
+def test_dependencies_keep_the_generated_order():
+    ms = d.generate_measures(survey(), "t", RULES)
+    picked = d.with_dependencies(ms, ["NPS (Tavsiye (0-10))"])
+    order = [m.name for m in ms]
+    assert [m.name for m in picked] == sorted((m.name for m in picked), key=order.index)
