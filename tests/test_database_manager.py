@@ -167,3 +167,11 @@ def test_database_cannot_read_files_even_if_the_validator_is_bypassed(db, tmp_pa
         db.run_select(f"SELECT * FROM read_csv('{secret.as_posix()}')")
     with pytest.raises(duckdb.Error):
         db._con.execute("SET enable_external_access = true")
+
+
+def test_table_names_ending_in_original_are_reserved_for_sql_views(db):
+    """'sales_original' is the SQL view of the untouched 'sales' once it is cleaned, so no dataset may use it."""
+    assert db.load_dataframe(pd.DataFrame({"a": [1]}), "sales_original", "sales_original.csv") == "sales_original_2"
+    db.load_dataframe(pd.DataFrame({"a": [1]}), "sales", "sales.csv")
+    db.save_cleaned("sales", pd.DataFrame({"a": [2]}), pd.DataFrame())
+    assert {"sales", "sales_original", "sales_original_2"} <= set(db.refresh_sql_views()["view"])

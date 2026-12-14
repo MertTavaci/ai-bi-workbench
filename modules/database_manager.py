@@ -134,8 +134,10 @@ class DatabaseManager:
         return rows[0][0] > 0
 
     def unique_table_name(self, base: str) -> str:
+        """base, or base_2, base_3... if taken. Names ending in '_original' are reserved: refresh_sql_views uses
+        '<table>_original' for the untouched copy of a cleaned table."""
         name, n = base, 1
-        while self.table_exists(name):
+        while self.table_exists(name) or name.endswith("_original"):
             n += 1
             name = f"{base}_{n}"
         return name
