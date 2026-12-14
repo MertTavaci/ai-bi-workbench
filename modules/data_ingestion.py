@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pandas.api.types import is_bool_dtype, is_numeric_dtype
+from pandas.api.types import is_bool_dtype, is_integer_dtype, is_numeric_dtype
 
 import config
 
@@ -124,9 +124,20 @@ def _decode_csv(data: bytes) -> tuple[str, str]:
 
 
 def _read_csv(data: bytes) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
-    """Returns (parsed, raw_text, notes). raw_text keeps every cell as written."""
+    """Returns (parsed, raw_text, notes). raw_text keeps every cell as written.
+    Blank lines inside the data become blank rows, so row numbers match the file (header = row 1)."""
     text, enc = _decode_csv(data)
     notes = [f"Decoded as {enc}."]
+    lines = text.splitlines()
+    leading = 0
+    while lines and not lines[0].strip():          # blank lines before the header are not data
+        lines.pop(0)
+        leading += 1
+    while lines and not lines[-1].strip():         # neither are blank lines at the end
+        lines.pop()
+    if leading:
+        notes.append(f"Ignored {leading} blank line(s) before the header; row numbers count the header as row 1.")
+    text = "\n".join(lines) + "\n"
 
     def read(**kwargs) -> pd.DataFrame:
         try:
@@ -136,8 +147,18 @@ def _read_csv(data: bytes) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
             notes.append("Delimiter detection failed; assumed comma.")
             return pd.read_csv(io.StringIO(text), **kwargs)
 
-    # Keep blank lines: dropping them would shift every later row number away from the file's.
-    return read(skip_blank_lines=False), read(dtype=str, keep_default_na=False, skip_blank_lines=False), notes
+    parsed = read()                                # pandas skips blank lines, so column types come out right
+    raw = read(dtype=str, keep_default_na=False, skip_blank_lines=False)       # every line, as written
+    blank = (raw.fillna("").astype(str).apply(lambda col: col.str.strip()) == "").all(axis=1).to_numpy()
+    if blank.any() and len(parsed) == int((~blank).sum()):
+        # Put the blank lines back as blank rows. Whole-number and yes/no columns switch to pandas' nullable
+        # types first, otherwise a blank row would turn 1, 2, 3 into 1.0, 2.0, 3.0.
+        nullable = {c: "Int64" if is_integer_dtype(parsed[c]) else "boolean"
+                    for c in parsed.columns if is_integer_dtype(parsed[c]) or is_bool_dtype(parsed[c])}
+        parsed = parsed.astype(nullable)
+        parsed.index = np.flatnonzero(~blank)
+        parsed = parsed.reindex(range(len(raw)))
+    return parsed, raw, notes
 
 
 def blank_rows(df: pd.DataFrame, raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
