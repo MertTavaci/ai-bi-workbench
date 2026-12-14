@@ -159,3 +159,28 @@ def test_delimiter_only_line_and_blank_line_together_keep_row_numbers():
 def test_decimal_text_stays_decimal():
     t = ingest_file("x.csv", b"a,b\n1.0,1\n\n2.0,2\n")[0]
     assert pd.api.types.is_float_dtype(t.df["a"]) and pd.api.types.is_integer_dtype(t.df["b"])
+
+
+def test_decimal_comma_numbers_in_a_turkish_csv_are_numbers():
+    data = "Ürün;Fiyat;Tutar;Kod\nA;12,5;1.234,50;001\nB;3;-7,25;002\nC;;0,5;003\n".encode("cp1254")
+    t = ingest_file("satis.csv", data)[0]
+    assert t.df["Fiyat"].tolist()[:2] == [12.5, 3.0] and pd.isna(t.df["Fiyat"][2])
+    assert t.df["Tutar"].tolist() == [1234.5, -7.25, 0.5]
+    assert t.df["Kod"].tolist() == [1, 2, 3]                    # unchanged: plain numbers were already numbers
+    assert any("Fiyat" in n and "decimal comma" in n for n in t.notes)
+    assert not t.warnings
+
+
+def test_text_that_only_looks_partly_like_numbers_stays_text():
+    data = "a;b;c\n12,5;15.01.2026;1,2,3\nyok;16.01.2026;4,5,6\n".encode("utf-8")
+    t = ingest_file("x.csv", data)[0]
+    assert t.df["a"].tolist() == ["12,5", "yok"]               # one non-number: the column is left alone
+    assert t.df["b"].tolist() == ["15.01.2026", "16.01.2026"]   # dates are not numbers
+    assert t.df["c"].tolist() == ["1,2,3", "4,5,6"]
+
+
+def test_decimal_comma_column_with_a_blank_row_keeps_row_numbers():
+    t = ingest_file("x.csv", "id;tutar\n1;2,5\n\n2;99,9\n".encode("utf-8"))[0]
+    assert t.df["tutar"].isna().tolist() == [False, True, False]
+    report = validate(t.df, {"tutar": {"type": "range", "min": 0, "max": 10}})
+    assert report["excel_row"].tolist() == [4]

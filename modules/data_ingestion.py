@@ -123,6 +123,32 @@ def _decode_csv(data: bytes) -> tuple[str, str]:
     raise IngestionError("Could not decode the CSV with any supported encoding.")
 
 
+# Turkish number format: "12,5", "-7,25", "1.234,50" (dot = thousands, comma = decimal). Dates such as 15.01.2026 do
+# not match: thousands groups have exactly three digits.
+TR_NUMBER = re.compile(r"[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?")
+
+
+def decimal_comma_columns(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    """Text columns in which EVERY value is a number written the Turkish way, and at least one has a decimal comma,
+    become numbers. A column with any other value is left as text. Returns (df, notes)."""
+    notes = []
+    for col in df.columns:
+        if is_numeric_dtype(df[col]) or is_bool_dtype(df[col]):
+            continue
+        values = df[col].dropna().astype(str).str.strip()
+        values = values[values != ""]
+        if not len(values) or not values.str.contains(",", regex=False).any():
+            continue
+        if not values.map(lambda v: TR_NUMBER.fullmatch(v) is not None).all():
+            continue
+        text = df[col].astype("string").str.strip()
+        df[col] = pd.to_numeric(text.str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
+                                .replace("", pd.NA), errors="raise").astype("float64")
+        example = values.iloc[0]
+        notes.append(f"Column '{col}': read numbers with a decimal comma ({example} -> {df[col][values.index[0]]:g}).")
+    return df, notes
+
+
 def _read_csv(data: bytes) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     """Returns (parsed, raw_text, notes). raw_text keeps every cell as written.
     Blank lines inside the data become blank rows, so row numbers match the file (header = row 1)."""
@@ -161,7 +187,8 @@ def _read_csv(data: bytes) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
             parsed[col] = parsed[col].astype("Int64")
         elif written.str.fullmatch(r"(?i)true|false").all():
             parsed[col] = parsed[col].astype("boolean")
-    return parsed, raw, notes
+    parsed, comma_notes = decimal_comma_columns(parsed)
+    return parsed, raw, notes + comma_notes
 
 
 def blank_rows(df: pd.DataFrame, raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
