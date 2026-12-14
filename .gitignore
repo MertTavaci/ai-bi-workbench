@@ -6,3 +6,7 @@ data/*.duckdb
 data/*.duckdb.wal
 exports/*
 !exports/.gitkeep
+
+# Mentor learning notes are personal (docs/learning/README.md stays tracked)
+docs/learning/*
+!docs/learning/README.md

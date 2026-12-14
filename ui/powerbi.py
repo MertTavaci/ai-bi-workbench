@@ -1,0 +1,51 @@
+import pandas as pd
+import streamlit as st
+
+from modules import dax_generator, powerbi_export
+from modules.database_manager import DatabaseManager
+
+
+def render(db: DatabaseManager) -> None:
+    st.title("Power BI")
+    datasets = db.list_datasets()
+    if datasets.empty:
+        st.info("No data yet. Load a file in **Data Explorer** first.")
+        return
+
+    table = st.selectbox("Table", datasets["table_name"])
+    has_cleaned = db.has_cleaned(table)
+    version = "Original"
+    if has_cleaned:
+        version = st.radio("Version to export", ["Cleaned", "Original"], horizontal=True, key=f"pbi_version_{table}")
+    else:
+        st.info("This table has no cleaned copy, so the original data will be exported. "
+                "Clean it in **Data Explorer** first if you want the reviewed version.")
+    df = db.get_cleaned(table) if version == "Cleaned" else db.get_table(table)
+    rules = db.get_rules(table)
+    log = db.list_transformations(table) if version == "Cleaned" else pd.DataFrame()
+
+    st.subheader("DAX measures")
+    st.caption("Generated from the shape of your data (ID column, rating scales, yes/no columns, dates). "
+               "They have not been run inside Power BI: paste them in and compare with the numbers in this app.")
+    measures = dax_generator.generate_measures(df, table, rules)
+    chosen = st.multiselect("Include in the package", [m.name for m in measures], default=[m.name for m in measures])
+    for m in measures:
+        with st.expander(("📅 " if m.kind == "table" else "") + m.name):
+            st.code(f"{m.name} =\n    {m.dax}", language="sql")
+            st.markdown(m.explanation)
+            st.caption("Requires: " + ", ".join(m.requires))
+            if m.assumptions:
+                st.warning(m.assumptions)
+
+    included = dax_generator.with_dependencies(measures, chosen)
+    added = [m.name for m in included if m.name not in chosen]
+    if added:
+        st.info("Also included because the chosen measures depend on them: " + ", ".join(added))
+
+    package = powerbi_export.build_export_package(df, table, rules, log, included, version=version.lower())
+    st.subheader("Download")
+    st.download_button("⬇ Download Power BI package (.zip)", data=package, file_name=f"{table}_powerbi.zip",
+                       mime="application/zip")
+    st.caption("Contains the CSV (and Parquet if pyarrow is installed), a Power Query script, the DAX file, a data "
+               "dictionary and, for the cleaned version, the cleaning log. It does not create a .pbix or .pbip file; "
+               "the README inside explains the import steps.")
