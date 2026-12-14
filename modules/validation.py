@@ -2,6 +2,8 @@
 
 The check only REPORTS violations. It never changes or deletes data.
 """
+import csv
+
 import numpy as np
 import pandas as pd
 
@@ -74,6 +76,16 @@ def _num(x) -> int | float:
     return int(x) if x.is_integer() else x      # show 1 instead of 1.0 in messages
 
 
+def _join_values(values: list[str]) -> str:
+    """'a, b' for the editor; a value containing a comma or a quote is written in double quotes."""
+    return ", ".join('"' + v.replace('"', '""') + '"' if ("," in v or '"' in v) else v for v in values)
+
+
+def _split_values(text: str) -> list[str]:
+    """Inverse of _join_values: comma-separated, and "İstanbul, Avrupa" in quotes stays one value."""
+    return [v.strip() for v in next(csv.reader([text], skipinitialspace=True)) if v.strip()]
+
+
 def rules_to_rows(rules: dict) -> list[dict]:
     rows = []
     for col, r in rules.items():
@@ -81,7 +93,7 @@ def rules_to_rows(rules: dict) -> list[dict]:
             rows.append({"column": col, "rule": RULE_NUMBER, "min": r["min"], "max": r["max"], "allowed values": None})
         else:
             rows.append({"column": col, "rule": RULE_ALLOWED, "min": None, "max": None,
-                         "allowed values": ", ".join(r["values"])})
+                         "allowed values": _join_values(r["values"])})
     return rows
 
 
@@ -115,7 +127,7 @@ def rules_from_rows(rows: list[dict], columns: list[str]) -> tuple[dict, list[st
             rules[col] = {"type": "range", "min": lo, "max": hi}
         elif kind == RULE_ALLOWED:
             raw = r.get("allowed values")
-            values = [v.strip() for v in str(raw).split(",") if v.strip()] if not _blank(raw) else []
+            values = _split_values(str(raw)) if not _blank(raw) else []
             if not values:
                 errors.append(f"{col}: list at least one allowed value, separated by commas.")
                 continue

@@ -174,7 +174,8 @@ def _rules_editor(db: DatabaseManager, table: str, df: pd.DataFrame) -> None:
     example = {c: r for c, r in EXAMPLE_RULES.items() if c in df.columns}
     with st.expander(f"Rules for this table ({len(rules)})", expanded=not rules):
         st.caption("A rule says what a column may contain. **Number range**: values must lie between min and max. "
-                   "**Allowed values**: a comma-separated list (exact spelling). Blank cells are not checked. "
+                   "**Allowed values**: a comma-separated list (exact spelling); put a value that itself contains a "
+                   "comma in double quotes, like \"İstanbul, Avrupa\". Blank cells are not checked. "
                    "Use the + row at the bottom to add a rule.")
         if not rules and example and st.button(f"Use the {len(example)} example survey rules that match this table",
                                                key=f"example_rules_{table}"):
