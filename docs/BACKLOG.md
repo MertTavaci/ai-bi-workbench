@@ -15,7 +15,7 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | 3 | Claude ile text-to-SQL, doğrulama ve onay | Done |
 | 4 | Data modeling: anahtar/ilişki tespiti, star schema önerisi | Atlandı — karar bekliyor (BL-018) |
 | 5 | DAX üretici, Power BI export paketi | Done (PR #1, 2026-12-14) |
-| 6 | Sağlamlaştırma, dokümantasyon, demo veri seti, video | Bekliyor |
+| 6 | Sağlamlaştırma, dokümantasyon, demo veri seti, video | Kısmen: sağlamlaştırma Done (PR #3); demo veri seti ve video bekliyor (IDEA-08) |
 
 ## Aktif backlog
 
@@ -34,7 +34,7 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | IDEA-02 | R | Kolonlar arası kurallar (ör. bitiş ≥ başlangıç). |
 | IDEA-03 | R | Gerçek yazım hataları (Istnbul) ve eş anlamlılar için AI önerisi — yine kullanıcı onaylı. |
 | IDEA-04 | R | Anahtar kolona göre yakın-tekrar (near-duplicate) tespiti. |
-| IDEA-05 | R | SQL sonuçlarından hızlı grafik (plotly zaten bağımlılıkta). |
+| IDEA-05 | R | SQL sonuçlarından hızlı grafik (önce `st.bar_chart` vb. yerleşik grafikler; plotly D-12 ile kaldırıldı, geri eklemek R16 gerektirir). |
 | IDEA-06 | R | AI: sorgu sonucunu sade dille açıklama (sonucu uydurmadan, yalnızca dönen tabloyu özetleyerek). |
 | IDEA-07 | R | `.pbip`/TMDL üretimi — ancak Power BI'da doğrulama yolu bulunursa. |
 | IDEA-08 | R | Demo veri seti + kısa video (Faz 6). |

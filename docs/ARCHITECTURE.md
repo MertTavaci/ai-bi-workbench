@@ -39,10 +39,18 @@ Kararlar (`replace_text`, `rule_blank`, `rule_replace`, `missing_fill`, `rule_dr
 `apply_operations` ile `raw` tablodan sıfırdan yeniden üretir. Sıra: metin değişimleri → hücre değişimleri → satır silme.
 Satır numaraları Excel numarasıdır (başlık = 1. satır).
 
-## SQL güvenliği (iki katman)
+## SQL güvenliği (üç katman)
 1. `sql_validator.validate_sql`: tek statement, Query tipi, içinde yazma/admin düğümü yok, tablo fonksiyonu/dosya yolu yok,
    şema öneki yok, yalnızca bilinen view'lar + CTE adları.
 2. `DatabaseManager.run_select`: DuckDB `extract_statements` ile tek SELECT kontrolü.
+3. Bağlantı açılırken `SET enable_external_access=false` + `SET lock_configuration=true`: ilk iki katman bir şeyi
+   kaçırsa bile DuckDB dosya okuyamaz ve bu ayar SQL ile geri açılamaz. Veri yükleme `register()` ile olduğundan etkilenmez.
+
+## SQL çalıştırma (`run_select`)
+- Sonuç 2.048 satırlık parçalarla (`fetch_df_chunk`) okunur; `max_rows` (1.000) aşılınca okuma durur ve
+  `truncated=True` döner. Tüm sonuç belleğe alınmaz.
+- Zaman aşımı: `threading.Timer(config.SQL_TIMEOUT_SECONDS, con.interrupt)` (30 sn). Durursa kullanıcıya anlaşılır mesaj;
+  zamanlayıcı kilit bırakılmadan önce `cancel()` + `join()` edilir.
 
 ## AI akışı
 `schema_overview` (yapı + opsiyonel küçük kategori değerleri) → `ask_for_sql` → SQL editöre konur →
