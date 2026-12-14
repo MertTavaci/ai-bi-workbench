@@ -11,8 +11,8 @@ are implemented. Data modeling (keys, relationships, star schema) is not built y
 
 **Data Explorer**
 - Upload CSV and Excel files up to 50 MB (Turkish encodings and `;` delimiters handled; one table per Excel sheet)
-- Blank rows inside the data are kept (and reported) so row numbers always match the file; blank lines
-  before the header or at the end are ignored
+- Blank rows inside the data are kept (and reported) so row numbers match the file, counting the header
+  as row 1; blank lines before the header or at the end are ignored
 - Profiling: types, missing values, duplicates, IQR outliers, descriptive statistics
 - Warnings for values pandas would otherwise change silently (text-stored numbers, `N/A` read as blank)
 - Validity rules (for example "satisfaction must be 1 to 5") with violations highlighted by Excel row number

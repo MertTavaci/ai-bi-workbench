@@ -22,7 +22,8 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
 | BL-022 | P2 | Idea | A | Büyük tablolarda Data Explorer performansı | Profil her rerun'da yeniden hesaplanıyor; Power BI paketi sayfa ilk açıldığında üretiliyor (indirmede değil). Kesilen SQL sonucunun akışı sonraki sorguya kadar açık kalıyor (gözlenen sorun yok). |
-| BL-023 | P3 | Idea | A | Excel'de aradaki boş satır tam sayı kolonu ondalığa çeviriyor | Eskiden beri var; CSV artık Int64 kullanıyor, Excel aynı yaklaşımı alabilir. |
+| BL-023 | P3 | Idea | A | Excel'de aradaki boş satır tam sayı kolonu ondalığa çeviriyor | Eskiden beri var; CSV artık yazılı metne bakıp Int64 kullanıyor, Excel aynı yaklaşımı alabilir. |
+| BL-024 | P3 | Idea | A | Evet/hayır kolonunda boşları değerle doldurma | Şimdilik anlaşılır bir mesajla engelleniyor (çökme yok); true/false girişi desteklenebilir. |
 | BL-018 | P2 | Idea | R | Phase 4 kararı | Data modeling yapılacak mı? Kapsam: anahtar adayları, ilişki tespiti, star schema. Q-01. |
 
 ## Fikir havuzu (Idea)

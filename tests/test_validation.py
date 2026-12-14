@@ -63,3 +63,11 @@ def test_badly_quoted_allowed_values_give_an_error_instead_of_a_silent_change():
 def test_values_with_a_line_break_survive_the_editor_round_trip():
     rules = {"c": {"type": "allowed", "values": ["a\nb", "c"]}}
     assert rules_from_rows(rules_to_rows(rules), ["c"])[0] == rules
+
+
+def test_space_after_a_closing_quote_is_fine_and_line_breaks_get_their_own_message():
+    rows = [{"column": "c", "rule": RULE_ALLOWED, "min": None, "max": None,
+             "allowed values": '"İstanbul, Avrupa" , Ankara'}]
+    assert rules_from_rows(rows, ["c"])[0]["c"]["values"] == ["İstanbul, Avrupa", "Ankara"]
+    rows[0]["allowed values"] = "Ankara,\nİzmir"
+    assert "line break" in rules_from_rows(rows, ["c"])[1][0]
