@@ -1,0 +1,17 @@
+[project]
+name = "ai-bi-workbench"
+version = "0.5.0"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 120
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+# pyflakes (F), pycodestyle errors/warnings (E, W), import order (I).
+# E501 (line length) is off: existing code uses some longer lines and we do not reformat for style alone.
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

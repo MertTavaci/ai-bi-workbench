@@ -6,8 +6,8 @@ from modules import data_cleaning as clean
 from modules import data_profiling as prof
 from modules.data_ingestion import IngestionError, ingest_file
 from modules.database_manager import DatabaseManager
-from modules.validation import (EDITOR_COLUMNS, RULE_ALLOWED, RULE_NUMBER, RULES as EXAMPLE_RULES,
-                                rules_from_rows, rules_to_rows, validate)
+from modules.validation import EDITOR_COLUMNS, RULE_ALLOWED, RULE_NUMBER, rules_from_rows, rules_to_rows, validate
+from modules.validation import RULES as EXAMPLE_RULES
 
 
 @st.dialog("Move to bin?")
