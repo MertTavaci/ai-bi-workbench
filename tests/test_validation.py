@@ -51,3 +51,15 @@ def test_allowed_values_may_contain_commas_when_quoted():
     assert not errors and rules["bolge"]["values"] == ["İstanbul, Avrupa", "İstanbul, Anadolu", "Ankara"]
     again, _ = rules_from_rows(rules_to_rows(rules), ["bolge"])          # editor round trip keeps them
     assert again == rules
+
+
+def test_badly_quoted_allowed_values_give_an_error_instead_of_a_silent_change():
+    for raw in ['a,"b"c', '"İstanbul, Avrupa', 'Evet\nHayır']:
+        rows = [{"column": "c", "rule": RULE_ALLOWED, "min": None, "max": None, "allowed values": raw}]
+        rules, errors = rules_from_rows(rows, ["c"])
+        assert not rules and errors and "quote" in errors[0]
+
+
+def test_values_with_a_line_break_survive_the_editor_round_trip():
+    rules = {"c": {"type": "allowed", "values": ["a\nb", "c"]}}
+    assert rules_from_rows(rules_to_rows(rules), ["c"])[0] == rules
