@@ -114,6 +114,29 @@ def extract_sql(text: str) -> tuple[str | None, str]:
     return (sql or None), explanation
 
 
+# Anthropic SDK error class name -> what to tell the user. Matched by name (also on parent classes, so
+# APITimeoutError finds APIConnectionError), so this module does not need the SDK to be installed.
+ERROR_MESSAGES = {
+    "AuthenticationError": "The API key was rejected. Check ANTHROPIC_API_KEY in your .env file.",
+    "PermissionDeniedError": "This API key is not allowed to use the model. Check the key's permissions.",
+    "NotFoundError": f"The model '{AI_MODEL}' was not found. Set ANTHROPIC_MODEL in .env to a model you can use.",
+    "RateLimitError": "Too many requests right now. Wait a minute and try again.",
+    "APIConnectionError": "Could not reach the Claude API. Check your internet connection.",
+    "InternalServerError": "The Claude API had a temporary problem. Try again in a moment.",
+    "OverloadedError": "The Claude API is busy right now. Try again in a moment.",
+}
+
+
+def error_message(exc: Exception) -> str:
+    """A helpful message for a failed request. Never includes the exception text (it could contain the key)."""
+    for cls in type(exc).__mro__:
+        if cls.__name__ in ERROR_MESSAGES:
+            return ERROR_MESSAGES[cls.__name__]
+    if type(exc).__name__ == "BadRequestError" and "credit balance" in str(exc).lower():
+        return "Your Anthropic credit balance is too low. Add credit in the Anthropic Console."
+    return f"The AI request failed ({type(exc).__name__}). Try again; if it keeps failing, check your key and credit."
+
+
 def _make_client():
     if not is_configured():
         raise AIUnavailable(unavailable_reason())
@@ -136,6 +159,6 @@ def ask_for_sql(question: str, schema: list[dict], client=None) -> AIResult:
     except AIUnavailable as exc:
         return AIResult(None, "", str(exc), prompt)
     except Exception as exc:   # network, billing, rate limit...; never echo anything that could contain the key
-        return AIResult(None, "", f"The AI request failed ({type(exc).__name__}). Check your credit balance and key.", prompt)
+        return AIResult(None, "", error_message(exc), prompt)
     sql, explanation = extract_sql(text)
     return AIResult(sql, explanation, None, prompt)    # no SQL block: the model declined, show its explanation

@@ -69,8 +69,9 @@ and `meta` (catalogue, transformation log, query history, saved queries).
 
 ## AI assistant (optional)
 Ask a question in plain English and the app drafts SQL with the Claude API.
-- The model sees only structure: table and column names, types, row counts and, optionally, the values of
-  small text columns. Individual rows are never sent, and an expander shows exactly what was sent.
+- By default the model sees only structure: table and column names, types and row counts. An opt-in box
+  also sends the distinct values of text columns with 12 or fewer values (so the AI spells categories right);
+  those are real values from your data. Rows are never sent as rows, and an expander shows exactly what was sent.
 - The SQL is checked by the same SQLGlot validator as hand-written queries (single read-only SELECT,
   known tables only) and is placed in the editor for review. It never runs automatically.
 - Without an API key the app works unchanged; the AI box explains how to enable it.

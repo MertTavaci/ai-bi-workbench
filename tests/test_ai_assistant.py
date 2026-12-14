@@ -76,3 +76,29 @@ def test_ai_written_destructive_sql_is_stopped_by_the_validator():
     r = ai.ask_for_sql("clean up", SCHEMA, client=FakeClient("```sql\nDELETE FROM survey\n```"))
     assert r.sql == "DELETE FROM survey"
     assert not validate_sql(r.sql, {"survey"}).ok
+
+
+class FailingClient:
+    """A client whose request raises the given exception (named like the Anthropic SDK's own errors)."""
+    def __init__(self, exc):
+        self.messages = SimpleNamespace(create=lambda **kw: (_ for _ in ()).throw(exc))
+
+
+def sdk_error(name, message="details", base=Exception):
+    return type(name, (base,), {})(message)
+
+
+def test_ai_errors_say_what_went_wrong_without_echoing_details():
+    timeout_base = type("APIConnectionError", (Exception,), {})
+    cases = {
+        sdk_error("AuthenticationError", "invalid x-api-key sk-ant-SECRET"): "API key was rejected",
+        sdk_error("RateLimitError"): "Too many requests",
+        sdk_error("NotFoundError"): ai.AI_MODEL,
+        sdk_error("APITimeoutError", base=timeout_base): "Could not reach",
+        sdk_error("BadRequestError", "Your credit balance is too low"): "credit balance",
+        sdk_error("SomethingNew"): "SomethingNew",
+    }
+    for exc, expected in cases.items():
+        r = ai.ask_for_sql("average?", SCHEMA, client=FailingClient(exc))
+        assert r.sql is None and expected in r.error, (type(exc).__name__, r.error)
+        assert "SECRET" not in r.error and "details" not in r.error
