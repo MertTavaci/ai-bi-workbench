@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from modules import dax_generator as d
 
@@ -157,3 +158,31 @@ def test_order_column_is_not_an_amount_or_a_date():
     m = by_name(d.generate_measures(df, "s"))
     assert m["Total Order Amount"].dax == "SUM('s'[Order Amount])"
     assert "Total Orders" not in m                          # order_date and Order Amount are not order numbers
+
+
+@pytest.mark.parametrize("cols, revenue", [
+    ({"Discount Amount": [1.0] * 6, "revenue": [9.0] * 6}, "revenue"),         # discount is not revenue
+    ({"salesperson": [1, 2, 3, 1, 2, 3], "Amount Due": [5.0] * 6}, None),        # neither is revenue
+    ({"sale_id": [1, 2, 3, 4, 5, 6], "Satış Tutarı": [5.0] * 6}, "Satış Tutarı"),
+    ({"Satış Temsilcisi": [1, 2] * 3, "Satış Kanalı": [1, 2] * 3, "amount": [5.0] * 6}, "amount"),
+    ({"Satış Fiyatı": [5.0] * 6, "KDV Tutarı": [1.0] * 6}, None),
+])
+def test_only_real_revenue_columns_are_summed(cols, revenue):
+    m = by_name(d.generate_measures(pd.DataFrame(cols), "s"))
+    totals = {n for n in m if n.startswith("Total ") and n != "Total Rows"}
+    assert totals == ({f"Total {revenue}"} if revenue else set())
+    assert ("Average Order Value" in m) == bool(revenue)
+
+
+@pytest.mark.parametrize("extra", [
+    {"Order Status": ["ok", "no"] * 6}, {"Order Total": list(range(100, 112))}, {"Orders": list(range(12))},
+    {"Sipariş Tarihi": ["15.01.2026"] * 12}, {"Average Order Value": [1.0] * 12},
+])
+def test_only_an_order_number_column_counts_orders(extra):
+    df = pd.concat([pd.DataFrame(extra), sales()], axis=1)       # the decoy comes before order_id
+    assert by_name(d.generate_measures(df, "s"))["Total Orders"].dax == "DISTINCTCOUNT('s'[order_id])"
+
+
+def test_average_order_value_names_the_columns_it_guessed():
+    aov = by_name(d.generate_measures(sales(), "s"))["Average Order Value"]
+    assert "revenue" in aov.assumptions and "order_id" in aov.assumptions

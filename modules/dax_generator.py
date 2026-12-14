@@ -19,12 +19,16 @@ from modules.data_profiling import normalize_text
 
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 YES_WORDS = {"evet", "yes", "true", "e", "y"}
-# Sales columns are recognised by name (after normalize_text, so "SATIŞ TUTARI" -> "satis tutari"). A word matches
-# the start of a word in the column name: "revenue_tl", "Satışlar" and "Tutarı" all count.
-REVENUE_WORDS = ("revenue", "sales", "sale", "amount", "turnover", "gelir", "ciro", "satis", "tutar")
+# Sales columns are recognised by name, after normalize_text ("SATIŞ TUTARI" -> "satis tutari"). A word matches a
+# word of the column name exactly or with a short suffix ("Satışlar", "Tutarı", "amounts"), not as a longer word
+# ("salesperson"). Guessing from names is a heuristic: every measure built on it says which column it used.
+REVENUE_WORDS = ("revenue", "sales", "sale", "turnover", "gelir", "ciro", "satis", "tutar")
+AMOUNT_WORDS = ("amount",)                     # weaker: only used when no revenue word matches
 QUANTITY_WORDS = ("quantity", "qty", "units", "adet", "miktar")
-PRICE_WORDS = ("price", "fiyat", "birim")        # a unit price is not added up, even in "Satış Fiyatı"
+NOT_AN_AMOUNT = ("price", "fiyat", "birim", "discount", "indirim", "tax", "kdv", "vergi", "due", "paid", "odenen",
+                 "id", "no", "nr", "num", "number", "kod", "code", "rep", "temsilci", "kanal", "channel")
 ORDER_WORDS = ("order", "siparis", "invoice", "fatura", "transaction")
+ID_WORDS = ("id", "no", "nr", "num", "number", "numarasi", "kod", "code")
 NO_WORDS = {"hayir", "hayır", "no", "false", "h", "n"}
 
 
@@ -89,20 +93,26 @@ def _yes_no_column(s: pd.Series) -> str | None:
 
 
 def _name_has(column: str, words: tuple[str, ...]) -> bool:
-    tokens = re.split(r"[^a-z0-9]+", normalize_text(str(column)))
-    return any(tok.startswith(w) for tok in tokens if tok for w in words)
+    tokens = [tok for tok in re.split(r"[^a-z0-9]+", normalize_text(str(column))) if tok]
+    return any(tok == w or (tok.startswith(w) and len(tok) - len(w) <= 3) for tok in tokens for w in words)
 
 
-def _order_column(df: pd.DataFrame, date_col: str | None) -> str | None:
-    """A column named like an order/invoice number ("order_id", "Fatura No"). Not a date, not an amount or quantity
-    ("Order Amount"), and if numeric then whole numbers only."""
+def _summable(column: str) -> str | None:
+    """'revenue', 'amount' or 'quantity' when the name says the column can be added up, else None."""
+    if _name_has(column, NOT_AN_AMOUNT):
+        return None
+    for kind, words in (("revenue", REVENUE_WORDS), ("amount", AMOUNT_WORDS), ("quantity", QUANTITY_WORDS)):
+        if _name_has(column, words):
+            return kind
+    return None
+
+
+def _order_column(df: pd.DataFrame) -> str | None:
+    """An order/invoice NUMBER column: an order word and an ID word in the name ("order_id", "Fatura No",
+    "Sipariş Numarası"). "Order Status", "Order Total" or "Orders" are not."""
     for c in df.columns:
-        s = df[c]
-        if c == date_col or is_iso_date_column(s) or not _name_has(c, ORDER_WORDS):
-            continue
-        if _name_has(c, REVENUE_WORDS + QUANTITY_WORDS) or (is_numeric_dtype(s) and not (s.dropna() % 1 == 0).all()):
-            continue
-        return c
+        if _name_has(c, ORDER_WORDS) and _name_has(c, ID_WORDS):
+            return c
     return None
 
 
@@ -144,7 +154,7 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None) -
             date_col = c
             break
 
-    revenue_col = None
+    revenue_col, amount_col = None, None
     for c in df.columns:
         s = df[c]
         if c == id_col or c == date_col:
@@ -152,12 +162,15 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None) -
         col = dax_col(table, c)
 
         if is_numeric_dtype(s) and not is_bool_dtype(s):
-            if not _name_has(c, PRICE_WORDS) and (_name_has(c, REVENUE_WORDS) or _name_has(c, QUANTITY_WORDS)):
+            kind = _summable(c)
+            if kind:
                 add(f"Total {c}", f"SUM({col})", f"Sum of {c} over the rows in view (blanks count as nothing).", [col],
                     "Chosen because the column name looks like an amount or a quantity. Check that adding it up "
                     "makes sense (a running balance, for example, should not be summed).")
-                if revenue_col is None and _name_has(c, REVENUE_WORDS):
+                if kind == "revenue" and revenue_col is None:
                     revenue_col = c
+                if kind == "amount" and amount_col is None:
+                    amount_col = c
             add(f"Average {c}", f"AVERAGE({col})",
                 f"Average of {c}. Blank cells are ignored (they are not treated as 0), exactly like AVG in SQL.", [col],
                 "Blank values are excluded from the average.")
@@ -198,20 +211,23 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None) -
                 f"Share of answered rows where {c} is {positive}. Blank rows are left out of the denominator.", [col],
                 "Assumes the exact spelling shown. Run the app's text check first so variants like 'evet ' do not split the count.")
 
+    revenue_col = revenue_col or amount_col
     if revenue_col:
         total = f"Total {revenue_col}"
-        order_col = _order_column(df, date_col)
+        order_col = _order_column(df)
         if order_col:
             add("Total Orders", f"DISTINCTCOUNT({dax_col(table, order_col)})",
                 f"Number of different orders ({order_col}). An order with several lines is counted once.",
                 [dax_col(table, order_col)], f"Assumes {order_col} identifies an order (chosen by its name).")
             add("Average Order Value", f"DIVIDE({dax_ref(total)}, {dax_ref('Total Orders')})",
                 f"{total} divided by the number of orders. DIVIDE returns blank instead of an error when there are none.",
-                [total, "Total Orders"], "Depends on the two measures it references.")
+                [total, "Total Orders"], f"Revenue column ({revenue_col}) and order number column ({order_col}) "
+                "were chosen by their names; check both.")
         else:
             add("Average Order Value", f"DIVIDE({dax_ref(total)}, {dax_ref('Total Rows')})",
                 f"{total} divided by the number of rows.", [total, "Total Rows"],
-                "No order number column was found, so this assumes one row is one order. If an order can have several "
+                f"Revenue column ({revenue_col}) was chosen by its name. No order number column was found, so this "
+                "assumes one row is one order. If an order can have several "
                 "rows, add the order number column and use DISTINCTCOUNT instead.")
 
     if date_col:
