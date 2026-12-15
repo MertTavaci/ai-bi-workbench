@@ -29,3 +29,8 @@ SQL_TIMEOUT_SECONDS = 30 # a SQL Workbench query running longer than this is sto
 
 # AI assistant: when the user opts in, distinct values of a text column are sent only if it has at most this many
 AI_MAX_CATEGORY_VALUES = 12
+
+# Typo suggestions (Text check): only text columns with at most this many distinct values are compared,
+# and two spellings count as similar from this similarity (0-1, difflib ratio) upwards
+TYPO_MAX_DISTINCT = 100
+TYPO_MIN_SIMILARITY = 0.85

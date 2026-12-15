@@ -78,3 +78,30 @@ def test_package_cache_key_sees_a_change_in_any_row_of_a_large_table():
     changed = df.copy()
     changed.loc[45_678, "city"] = "İzmir"
     assert _frame_key(df) == _frame_key(df.copy()) and _frame_key(df) != _frame_key(changed)
+
+
+def _typo_page() -> None:
+    import pandas as pd
+    import streamlit as st
+
+    from modules.database_manager import DatabaseManager
+    from ui import data_explorer
+
+    if "db" not in st.session_state:
+        db = DatabaseManager(":memory:")
+        df = pd.DataFrame({"Departman": ["Yazılım"] * 8 + ["Yazılm", "yazılm "] + ["Satış"] * 5})
+        db.load_dataframe(df, "calisan", "calisan.csv")
+        st.session_state["db"] = db
+    data_explorer.render(st.session_state["db"])
+
+
+def test_typo_is_fixed_only_after_it_is_ticked_and_approved():
+    at = AppTest.from_function(_typo_page, default_timeout=60).run()
+    assert not at.exception
+    box = next(c for c in at.checkbox if "Yazılm" in c.label and "Yazılım" in c.label)
+    assert box.value is False
+    box.check().run()
+    next(b for b in at.button if "Approve and create cleaned table" in b.label).click().run()
+    assert not at.exception
+    cleaned = at.session_state["db"].get_cleaned("calisan")
+    assert cleaned["Departman"].value_counts().to_dict() == {"Yazılım": 10, "Satış": 5}
