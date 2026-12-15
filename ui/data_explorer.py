@@ -204,7 +204,8 @@ def _rules_editor(db: DatabaseManager, table: str, df: pd.DataFrame) -> None:
                 "max": st.column_config.NumberColumn("max"),
                 "allowed values": st.column_config.TextColumn("allowed values (comma-separated)")})
         if st.button("Save rules", key=f"save_rules_{table}"):
-            new_rules, errors = rules_from_rows(edited.to_dict("records"), list(df.columns))
+            new_rules, errors = rules_from_rows(edited.to_dict("records"), list(df.columns),
+                                                [c for c in df.columns if pd.api.types.is_bool_dtype(df[c])])
             if errors:
                 for e in errors:
                     st.error(e)
