@@ -365,13 +365,17 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
                        "new_value": st.column_config.TextColumn("new value (only for 'Replace')")})
     if st.button("Apply decisions", key=f"apply_rules_{table}"):
         ops, errors = [], []
+        types = db.get_table(table).dtypes
         for r in edited.to_dict("records"):
             code = RULE_LABELS[r["action"]]
             if code is None:
                 continue
             op = {"op": code, "row": int(r["excel_row"]), "column": r["column"]}
             if code == "rule_replace":
-                err, value = _check_replacement(r["column"], r["new_value"], rules)
+                if pd.api.types.is_bool_dtype(types[r["column"]]):
+                    err, value = _check_true_false(r["new_value"])
+                else:
+                    err, value = _check_replacement(r["column"], r["new_value"], rules)
                 if err:
                     errors.append(f"Row {r['excel_row']} ({r['column']}): {err}")
                     continue
