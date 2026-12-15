@@ -261,3 +261,8 @@ def test_excel_text_stored_number_still_gives_its_warning():
     t = ingest_file("x.xlsx", _xlsx([(5, "x"), (None, None), ("6", "y")]))[0]
     assert t.df["a"].dtype == "float64"                              # a text cell: not decided as whole numbers
     assert any("converted to numbers" in w for w in t.warnings)
+
+
+def test_excel_whole_number_too_large_for_int64_keeps_the_upload_working():
+    t = ingest_file("x.xlsx", _xlsx([(-2**70, 1), (None, None), (5, 2)]))[0]          # too large for Int64
+    assert t.df["a"].dtype == "float64"

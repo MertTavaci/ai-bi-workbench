@@ -245,8 +245,9 @@ def excel_nullable_types(df: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
         cells = [v for v in raw[col] if not (isinstance(v, str) and v.strip() == "") and not pd.isna(v)]
         if cells and all(isinstance(v, bool) for v in cells):
             df[col] = df[col].astype("boolean")
-        elif cells and all(isinstance(v, int) and not isinstance(v, bool) for v in cells):
-            df[col] = df[col].astype("Int64")
+        elif cells and all(isinstance(v, int) and not isinstance(v, bool) and -2**63 <= v < 2**63 for v in cells):
+            # values from the raw cells; one outside the Int64 range keeps the column as pandas read it
+            df[col] = pd.array([v if isinstance(v, int) else pd.NA for v in raw[col]], dtype="Int64")
     return df
 
 

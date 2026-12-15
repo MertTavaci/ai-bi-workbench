@@ -34,7 +34,7 @@ are implemented. Data modeling (keys, relationships, star schema) is not built y
 
 **Power BI export**
 - Suggests DAX measures from the shape of the data: row and distinct-ID counts, averages, blanks, top-box %
-  for rating scales, NPS for 0-10 scales, yes/no shares, and a Date table with month-over-month measures.
+  for rating scales, NPS for 0-10 scales, yes/no and TRUE/FALSE shares, and a Date table with month-over-month measures.
   Sales tables (recognised by column names such as revenue, amount, quantity, order or Turkish tutar, satış, adet,
   fatura) also get totals, Total Orders, Average Order Value and the monthly change in revenue
 - Each measure comes with an explanation and its assumptions; choosing a measure also includes the measures it
