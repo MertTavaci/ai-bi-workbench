@@ -211,6 +211,11 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None) -
                         f"{note} 'Top two boxes' is a common reporting convention; change {top} to redefine it.")
             continue
 
+        if is_bool_dtype(s):
+            add(f"True % ({c})", f"DIVIDE(CALCULATE(COUNTROWS({T}), {col} = TRUE()), COUNT({col}))",
+                f"Share of answered rows where {c} is TRUE. Blank rows are left out of the denominator.", [col])
+            continue
+
         positive = _yes_no_column(s)
         if positive:
             add(f"{positive} % ({c})",

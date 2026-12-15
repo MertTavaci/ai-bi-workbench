@@ -242,3 +242,27 @@ def test_a_number_too_large_for_whole_numbers_does_not_break_the_upload():
 def test_a_leading_zero_group_is_not_a_thousands_dot():
     t = ingest_file("x.csv", "id;v;p\n1;0.500;1,5\n2;1.250;2,5\n".encode("utf-8"))[0]
     assert t.df["v"].tolist() == [0.5, 1.25]
+
+
+def test_excel_blank_row_keeps_whole_numbers_and_yes_no_values():
+    data = _xlsx([(1, 3, True, 1.5), (None, None, None, None), (2, 5, False, 2.0), (3, None, True, 4.25)],
+                 header=("id", "puan", "ok", "fiyat"))
+    t = ingest_file("x.xlsx", data)[0]
+    assert str(t.df["id"].dtype) == "Int64" and t.df["id"].tolist()[2:] == [2, 3]
+    assert str(t.df["puan"].dtype) == "Int64"
+    assert str(t.df["ok"].dtype) == "boolean" and t.df["ok"].tolist()[2:] == [False, True]
+    assert t.df["fiyat"].dtype == "float64"                          # has real decimals: stays decimal
+    db = DatabaseManager(":memory:")
+    db.load_dataframe(t.df, "x", "x.xlsx")
+    assert db.get_schema("x")["data_type"].tolist() == ["BIGINT", "BIGINT", "BOOLEAN", "DOUBLE"]
+
+
+def test_excel_text_stored_number_still_gives_its_warning():
+    t = ingest_file("x.xlsx", _xlsx([(5, "x"), (None, None), ("6", "y")]))[0]
+    assert t.df["a"].dtype == "float64"                              # a text cell: not decided as whole numbers
+    assert any("converted to numbers" in w for w in t.warnings)
+
+
+def test_excel_whole_number_too_large_for_int64_keeps_the_upload_working():
+    t = ingest_file("x.xlsx", _xlsx([(-2**70, 1), (None, None), (5, 2)]))[0]          # too large for Int64
+    assert t.df["a"].dtype == "float64"
