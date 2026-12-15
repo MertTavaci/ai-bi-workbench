@@ -99,7 +99,8 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
   that stays text (a CSV column with even one non-number in it, or an Excel cell stored as text) gets no total.
 - In a CSV, a text column is read as decimal-comma numbers only if every value is one, and a note names it.
   A column whose commas all look like `1,234` (thousands or decimal?) is kept as text with a warning.
-  Thousands dots without any comma (`2.500`) are read by pandas as decimals (2.5).
+  Thousands dots (`2.500`, `1.250.000`) are read as thousands when another column of the file uses decimal
+  commas; otherwise the value is kept as read (2.5, or text) and a warning asks you to check it.
 
 
 ## Roadmap
