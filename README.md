@@ -85,7 +85,8 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 
 ## Known limitations
 - Typo suggestions compare spellings letter by letter: they miss synonyms (Online vs Internet), very short
-  values, long free text and typos at the very end of a word (they look like a suffix). Two real names that
+  values, long free text and typos at the very end of a word (they look like a suffix) unless the allowed list
+  knows the word. Two real names that
   look alike can still be suggested, so each one needs a person's check.
 - Dates stored as text are not flagged or converted yet.
 - Warnings about values changed while loading appear only at upload time.

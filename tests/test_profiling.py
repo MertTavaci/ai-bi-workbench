@@ -1,3 +1,5 @@
+import difflib
+
 import pandas as pd
 import pytest
 
@@ -131,3 +133,16 @@ def test_long_free_text_columns_are_skipped():
     long = "Ürün çok güzeldi, kargo biraz geç geldi ama genel olarak memnun kaldım."
     df = pd.DataFrame({"yorum": [long] * 5 + [long.replace("kargo", "kagro")]})
     assert p.typo_suggestions(df) == []
+
+
+def test_missing_last_letter_is_suggested_when_the_allowed_list_knows_the_word():
+    df = pd.DataFrame({"Şehir": ["İstanbul"] * 9 + ["İstanbu"] * 2})
+    assert p.typo_suggestions(df) == []                                       # could be a real shorter name
+    rules = {"Şehir": {"type": "allowed", "values": ["İstanbul"]}}
+    assert [(x["value"], x["suggestion"]) for x in p.typo_suggestions(df, rules)] == [("İstanbu", "İstanbul")]
+
+
+def test_similarity_shown_for_a_chain_is_against_the_final_target():
+    df = pd.DataFrame({"d": ["Muhasebe"] * 10 + ["Muhasbe"] * 5 + ["Muhsbe"] * 2})
+    s = {x["value"]: x for x in p.typo_suggestions(df)}
+    assert s["Muhsbe"]["similarity"] == round(difflib.SequenceMatcher(None, "muhsbe", "muhasebe").ratio(), 2)
