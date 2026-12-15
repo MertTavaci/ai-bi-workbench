@@ -6,10 +6,14 @@ millions of rows, the same metrics can be computed in SQL (DuckDB has SUMMARIZE)
 """
 from __future__ import annotations
 
+import difflib
+import re
 import unicodedata
 
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_numeric_dtype, is_object_dtype, is_string_dtype
+
+import config
 
 IQR_MULTIPLIER = 1.5  # Tukey's rule: outside [Q1 - 1.5*IQR, Q3 + 1.5*IQR]
 
@@ -119,6 +123,66 @@ def variant_groups(df: pd.DataFrame) -> list[dict]:
             if len(items) > 1:
                 groups.append({"column": col, "variants": sorted(items, key=lambda x: -x[1])})
     return groups
+
+
+def _not_a_typo_pair(a: str, b: str, target_is_allowed: bool) -> bool:
+    """Look-alikes that are usually different real values: they differ only in digits (2026-Q1 / 2026-Q2,
+    Şube 10 / Şube 11) or one is the other plus an ending (Kadıköy / Kadıköyü, Mağaza / Mağazalar). An ending is
+    accepted as a typo when the target is in the allowed list: 'İstanbu' is then a cut-off 'İstanbul'."""
+    if re.sub(r"\d", "", a) == re.sub(r"\d", "", b):
+        return True
+    return not target_is_allowed and (a.startswith(b) or b.startswith(a))
+
+
+def typo_suggestions(df: pd.DataFrame, rules: dict | None = None) -> list[dict]:
+    """Spellings that are probably typos of another value in the same column ('Yazılm' -> 'Yazılım').
+    Values are first grouped by normalize_text, so 'Yazılım', 'yazılım' and 'YAZILIM' count as one value and
+    case/space/accent differences are left to variant_groups. Only SUGGESTIONS: nothing changes until a person
+    approves them.
+
+    Direction: a value in the column's 'allowed values' rule is always the target; without a rule the more common
+    value is. A chain (Muhsbe -> Muhasbe -> Muhasebe) points straight to the end. Each item: {'column', 'value',
+    'spellings', 'rows', 'suggestion', 'suggestion_rows', 'similarity', 'why'}."""
+    rules = rules or {}
+    out = []
+    for col in text_columns(df):
+        counts = df[col].dropna().astype(str).value_counts()
+        counts = counts[counts.index.str.strip() != ""]
+        if not 1 < len(counts) <= config.TYPO_MAX_DISTINCT or counts.index.str.len().to_series().mean() > config.TYPO_MAX_LENGTH:
+            continue
+        rule = rules.get(col, {})
+        allowed = set(rule.get("values", [])) if rule.get("type") == "allowed" else set()
+        groups: dict[str, dict] = {}            # normalized key -> its spellings, total rows, display spelling
+        for value, n in counts.items():         # most common spelling first, so it becomes the display one
+            g = groups.setdefault(normalize_text(value), {"spellings": [], "rows": 0, "show": value})
+            g["spellings"].append(value)
+            g["rows"] += int(n)
+            if value in allowed:
+                g["show"] = value
+        is_allowed = {k: any(v in allowed for v in g["spellings"]) for k, g in groups.items()}
+
+        best: dict[str, tuple[str, float]] = {}
+        for key, g in groups.items():
+            if len(key) < config.TYPO_MIN_LENGTH or is_allowed[key]:
+                continue
+            for other, h in groups.items():
+                if other == key or (allowed and not is_allowed[other]) or (not allowed and h["rows"] <= g["rows"]):
+                    continue
+                if _not_a_typo_pair(key, other, is_allowed[other]):
+                    continue
+                ratio = difflib.SequenceMatcher(None, key, other).ratio()
+                if ratio >= config.TYPO_MIN_SIMILARITY and (key not in best or
+                                                            (ratio, h["rows"]) > (best[key][1], groups[best[key][0]]["rows"])):
+                    best[key] = (other, ratio)
+        for key, (target, ratio) in best.items():
+            while target in best:               # follow a chain to its end; counts only grow, so it ends
+                target = best[target][0]
+            g, h = groups[key], groups[target]
+            ratio = difflib.SequenceMatcher(None, key, target).ratio()      # against the final target
+            out.append({"column": col, "value": g["show"], "spellings": g["spellings"], "rows": g["rows"],
+                        "suggestion": h["show"], "suggestion_rows": h["rows"], "similarity": round(ratio, 2),
+                        "why": "in your allowed list" if allowed else "more common spelling"})
+    return out
 
 
 def find_text_variants(df: pd.DataFrame) -> pd.DataFrame:

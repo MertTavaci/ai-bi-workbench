@@ -36,7 +36,6 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 |---|---|---|
 | IDEA-01 | R | Metin olarak saklanan tarihleri tespit et ve onaylı dönüştür (README "Known limitations"). |
 | IDEA-02 | R | Kolonlar arası kurallar (ör. bitiş ≥ başlangıç). |
-| IDEA-03 | R | Gerçek yazım hataları (Istnbul) ve eş anlamlılar için AI önerisi — yine kullanıcı onaylı. Kanıt: çalışan anketinde `Yazılm`, `İnsan Kaynakalrı` Text check'ten kaçtı, yalnızca allowed values kuralı yakaladı; Power BI'da sahte departman olarak göründü. Yön: benzerlik önerisi + insan onayı. |
 | IDEA-04 | R | Anahtar kolona göre yakın-tekrar (near-duplicate) tespiti. |
 | IDEA-05 | R | SQL sonuçlarından hızlı grafik (önce `st.bar_chart` vb. yerleşik grafikler; plotly D-12 ile kaldırıldı, geri eklemek R16 gerektirir). |
 | IDEA-06 | R | AI: sorgu sonucunu sade dille açıklama (sonucu uydurmadan, yalnızca dönen tabloyu özetleyerek). |
@@ -71,3 +70,4 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-020 | 2026-12-14 | Değiştirme değeri `3`, `3.0` değil. (PR #3) |
 | BL-025 | 2026-12-15 | DAX satış ölçüleri: Total <kolon>, Total Orders, Average Order Value, gelir MoM; kolonlar adından seçilir, varsayımlar ölçüde yazılı. 2 review turu. Power BI'da denenmedi (BL-026). (PR #6) |
 | BL-029 | 2026-12-15 | CSV'de ondalık virgül (`12,5`, `1.234,50`) sayı okunur; tüm değerler sayıysa ve not ile. Excel'de metin saklanan sayılar kapsam dışı. |
+| IDEA-03 | 2026-12-16 | Yazım hatası önerisi: benzerlik (difflib, config'te eşik) + insan onayı; allowed values kuralı varsa yön onu izler. AI kullanılmadı, veri dışarı gitmez. Eş anlamlılar (Online/Internet) kapsam dışı. |
