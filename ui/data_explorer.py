@@ -442,6 +442,7 @@ def _text_fix_section(db: DatabaseManager, table: str, view: str) -> None:
             st.caption("Choose which spelling to keep for each group. Your original table is never changed: "
                        "approving creates a separate cleaned copy and a log of every change.")
             fixes = []
+            kept = {}                    # (column, normalized value) -> the spelling chosen above
             for i, g in enumerate(groups):
                 counts = dict(g["variants"])
                 options = list(counts)
@@ -455,17 +456,16 @@ def _text_fix_section(db: DatabaseManager, table: str, view: str) -> None:
                     format_func=lambda v, c=counts, a=allowed: f"{v!r}  ({c[v]} rows)"
                                                                + ("  ✔ in your allowed list" if v in a else ""))
                 fixes += [{"column": g["column"], "old": v, "new": keep} for v in counts if v != keep]
+                kept[(g["column"], prof.normalize_text(keep))] = keep
             if typos:
                 st.markdown("**Possible typos** (nothing is changed unless you tick it)")
             for i, t in enumerate(typos):
                 if st.checkbox(f"**{t['column']}**: change {t['value']!r} ({t['rows']} rows) to {t['suggestion']!r} "
                                f"({t['suggestion_rows']} rows, {t['why']})", value=False, key=f"typo_{table}_{i}"):
-                    # every spelling of the typo ('Yazılm', 'yazılm ') goes to the suggestion; applied after the
-                    # spelling groups above, so their choice does not undo this one
-                    key = prof.normalize_text(t["value"])
-                    fixes += [{"column": t["column"], "old": v, "new": t["suggestion"]}
-                              for v in raw_df[t["column"]].dropna().astype(str).unique()
-                              if prof.normalize_text(v) == key]
+                    # every spelling of the typo ('Yazılm', 'yazılm ') goes to the target, written the way it was
+                    # chosen in the spelling groups above; added after them, so they cannot undo it
+                    new = kept.get((t["column"], prof.normalize_text(t["suggestion"])), t["suggestion"])
+                    fixes += [{"column": t["column"], "old": v, "new": new} for v in t["spellings"]]
             if trims:
                 if st.checkbox(f"Also trim extra spaces in {len(trims)} other value(s) with no clean twin",
                                value=True, key=f"trim_{table}"):

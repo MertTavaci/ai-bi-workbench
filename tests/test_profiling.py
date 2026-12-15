@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from modules import data_profiling as p
 
@@ -100,4 +101,33 @@ def test_case_and_space_variants_are_left_to_the_variant_check():
 
 def test_columns_with_many_distinct_values_are_skipped():
     df = pd.DataFrame({"id": [f"KOD-{i:04d}" for i in range(300)]})       # KOD-0001 vs KOD-0002 look alike
+    assert p.typo_suggestions(df) == []
+
+
+def test_spellings_of_one_value_are_counted_together():
+    df = pd.DataFrame({"d": ["Yazılım"] * 4 + ["yazılım"] * 4 + ["YAZILIM"] * 4 + ["Yazılm"] * 5})
+    s = p.typo_suggestions(df)
+    assert [(x["value"], x["suggestion"], x["rows"]) for x in s] == [("Yazılm", "Yazılım", 5)]
+
+
+def test_one_suggestion_covers_every_spelling_of_the_typo():
+    df = pd.DataFrame({"d": ["Yazılım"] * 8 + ["Yazılm", "yazılm "]})
+    s = p.typo_suggestions(df)
+    assert len(s) == 1 and sorted(s[0]["spellings"]) == ["Yazılm", "yazılm "] and s[0]["rows"] == 2
+
+
+def test_chain_of_typos_points_to_the_final_spelling():
+    df = pd.DataFrame({"d": ["Muhasebe"] * 10 + ["Muhasbe"] * 5 + ["Muhsbe"] * 2})
+    assert {x["value"]: x["suggestion"] for x in p.typo_suggestions(df)} == {"Muhasbe": "Muhasebe", "Muhsbe": "Muhasebe"}
+
+
+@pytest.mark.parametrize("a, b", [("2026-Q1", "2026-Q2"), ("Şube 10", "Şube 11"), ("Ocak 2026", "Ocak 2025"),
+                                  ("1000001", "1000007"), ("Kadıköy", "Kadıköyü")])
+def test_values_that_differ_only_in_digits_or_an_ending_are_not_typos(a, b):
+    assert p.typo_suggestions(pd.DataFrame({"c": [a] * 9 + [b] * 2})) == []
+
+
+def test_long_free_text_columns_are_skipped():
+    long = "Ürün çok güzeldi, kargo biraz geç geldi ama genel olarak memnun kaldım."
+    df = pd.DataFrame({"yorum": [long] * 5 + [long.replace("kargo", "kagro")]})
     assert p.typo_suggestions(df) == []
