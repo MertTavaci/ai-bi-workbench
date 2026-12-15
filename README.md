@@ -17,6 +17,8 @@ are implemented. Data modeling (keys, relationships, star schema) is not built y
 - Warnings for values pandas would otherwise change silently (text-stored numbers, `N/A` read as blank)
 - Validity rules (for example "satisfaction must be 1 to 5") with violations highlighted by Excel row number
 - Text consistency check: finds `Antalya ` vs `Antalya`, `ISTANBUL` vs `İstanbul` (Turkish casing aware)
+- Possible typos: a rare spelling very similar to another value (`Yazılm` vs `Yazılım`) is suggested as a fix,
+  towards the allowed-values list when the column has one; nothing changes until the user ticks it
 
 **Cleaning with review and approval**
 - The original upload is never modified; cleaning creates a separate cleaned copy
@@ -82,8 +84,8 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 - Tested with a fake client, so the suite runs without a key, network or cost.
 
 ## Known limitations
-- The text check finds spelling variants (case, spaces, accents). It does not detect real typos
-  (Istnbul) or synonyms (Online vs Internet); those need a person or AI assistance.
+- Typo suggestions compare spellings letter by letter: they miss synonyms (Online vs Internet) and very short
+  values, and two real names that look alike can be suggested, so each one needs a person's check.
 - Dates stored as text are not flagged or converted yet.
 - Warnings about values changed while loading appear only at upload time.
 - Rules cover number ranges and allowed lists; there are no rules that compare columns.

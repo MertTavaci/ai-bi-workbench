@@ -6,10 +6,13 @@ millions of rows, the same metrics can be computed in SQL (DuckDB has SUMMARIZE)
 """
 from __future__ import annotations
 
+import difflib
 import unicodedata
 
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_numeric_dtype, is_object_dtype, is_string_dtype
+
+import config
 
 IQR_MULTIPLIER = 1.5  # Tukey's rule: outside [Q1 - 1.5*IQR, Q3 + 1.5*IQR]
 
@@ -119,6 +122,43 @@ def variant_groups(df: pd.DataFrame) -> list[dict]:
             if len(items) > 1:
                 groups.append({"column": col, "variants": sorted(items, key=lambda x: -x[1])})
     return groups
+
+
+def typo_suggestions(df: pd.DataFrame, rules: dict | None = None) -> list[dict]:
+    """Spellings that are probably typos of another value in the same column ('Yazılm' -> 'Yazılım').
+    Compared after normalize_text, so case/space/accent variants are left to variant_groups. Only SUGGESTIONS:
+    nothing changes until a person approves them.
+
+    Direction: a value in the column's 'allowed values' rule is always the target; without a rule the more common
+    spelling is. Each item: {'column', 'value', 'rows', 'suggestion', 'suggestion_rows', 'similarity', 'why'}."""
+    rules = rules or {}
+    out = []
+    for col in text_columns(df):
+        counts = df[col].dropna().astype(str).value_counts()
+        counts = counts[counts.index.str.strip() != ""]
+        if not 1 < len(counts) <= config.TYPO_MAX_DISTINCT:
+            continue
+        allowed = set(rules.get(col, {}).get("values", [])) if rules.get(col, {}).get("type") == "allowed" else set()
+        keys = {v: normalize_text(v) for v in counts.index}
+        for value, n in counts.items():
+            if value in allowed:
+                continue
+            best = None
+            for target, m in counts.items():
+                if keys[target] == keys[value] or len(keys[value]) < 4:
+                    continue
+                if allowed and target not in allowed:
+                    continue
+                if not allowed and m <= n:
+                    continue
+                ratio = difflib.SequenceMatcher(None, keys[value], keys[target]).ratio()
+                if ratio >= config.TYPO_MIN_SIMILARITY and (best is None or (ratio, m) > (best[2], best[1])):
+                    best = (target, int(m), ratio)
+            if best:
+                out.append({"column": col, "value": value, "rows": int(n), "suggestion": best[0],
+                            "suggestion_rows": best[1], "similarity": round(best[2], 2),
+                            "why": "in your allowed list" if allowed else "more common spelling"})
+    return out
 
 
 def find_text_variants(df: pd.DataFrame) -> pd.DataFrame:

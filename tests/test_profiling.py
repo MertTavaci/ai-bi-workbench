@@ -69,3 +69,35 @@ def test_text_variants_ignore_accents_and_turkish_i():
     v = p.find_text_variants(df)
     assert len(v) == 2                                   # Eskişehir group and İzmir group; Bursa has no twin
     assert sorted(v["rows_to_fix"]) == [1, 2]
+
+
+def _departments():
+    return pd.DataFrame({"Departman": ["Yazılım"] * 40 + ["Yazılm"] * 2 + ["İnsan Kaynakları"] * 15
+                         + ["İnsan Kaynakalrı"] * 2 + ["Satış"] * 10 + ["İzmir"] * 5 + ["İzmit"] * 4})
+
+
+def test_typo_suggestions_point_rare_spellings_to_the_common_one():
+    s = {x["value"]: x for x in p.typo_suggestions(_departments())}
+    assert s["Yazılm"]["suggestion"] == "Yazılım" and s["Yazılm"]["rows"] == 2
+    assert s["İnsan Kaynakalrı"]["suggestion"] == "İnsan Kaynakları"
+    assert "İzmit" not in s and "İzmir" not in s           # two real places: not similar enough
+    assert "Yazılım" not in s                                # the common spelling is never "fixed"
+
+
+def test_allowed_values_rule_decides_the_direction():
+    df = pd.DataFrame({"Şehir": ["Istnbul"] * 9 + ["İstanbul"] * 3})       # the typo is MORE common here
+    rules = {"Şehir": {"type": "allowed", "values": ["İstanbul", "Ankara"]}}
+    s = p.typo_suggestions(df, rules)
+    assert [(x["value"], x["suggestion"]) for x in s] == [("Istnbul", "İstanbul")]
+    assert s[0]["why"] == "in your allowed list"
+    assert p.typo_suggestions(df)[0]["suggestion"] == "Istnbul"          # without a rule: the common one
+
+
+def test_case_and_space_variants_are_left_to_the_variant_check():
+    df = pd.DataFrame({"c": ["Ankara"] * 5 + ["ankara "] * 2})
+    assert p.typo_suggestions(df) == []
+
+
+def test_columns_with_many_distinct_values_are_skipped():
+    df = pd.DataFrame({"id": [f"KOD-{i:04d}" for i in range(300)]})       # KOD-0001 vs KOD-0002 look alike
+    assert p.typo_suggestions(df) == []

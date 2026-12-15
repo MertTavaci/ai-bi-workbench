@@ -145,12 +145,17 @@ def _inspect_section(db: DatabaseManager) -> None:
             _rules_section(db, table, view, report, applicable)
     with t_text:
         variants, spaces = prof.find_text_variants(df), prof.find_extra_spaces(df)
-        if variants.empty and spaces.empty:
-            st.success("No spelling variants or extra spaces found in text columns.")
+        typos = prof.typo_suggestions(df, db.get_rules(table))
+        if variants.empty and spaces.empty and not typos:
+            st.success("No spelling variants, possible typos or extra spaces found in text columns.")
         if not variants.empty:
             st.warning("These values differ only by case, spaces or accents, so GROUP BY and Power BI would treat "
                        "them as different categories. Quotes show the exact text, including spaces.")
             st.dataframe(variants, width="stretch", hide_index=True)
+        if typos:
+            st.warning("Possible typos: rare spellings that look very similar to another value. They are only "
+                       "suggestions; two real names can also look alike, so check each one.")
+            st.dataframe(pd.DataFrame(typos), width="stretch", hide_index=True)
         if not spaces.empty:
             st.warning("Values with leading, trailing or doubled spaces. Nothing is changed here.")
             st.dataframe(spaces, width="stretch", hide_index=True)
@@ -430,12 +435,13 @@ def _text_fix_section(db: DatabaseManager, table: str, view: str) -> None:
         raw_df = db.get_table(table)
         groups = clean.find_variant_groups(raw_df)
         trims = clean.find_trim_only(raw_df, groups)
-        if groups or trims:
+        rules = db.get_rules(table)
+        typos = prof.typo_suggestions(raw_df, rules)
+        if groups or trims or typos:
             st.subheader("Fix these")
             st.caption("Choose which spelling to keep for each group. Your original table is never changed: "
                        "approving creates a separate cleaned copy and a log of every change.")
             fixes = []
-            rules = db.get_rules(table)
             for i, g in enumerate(groups):
                 counts = dict(g["variants"])
                 options = list(counts)
@@ -449,6 +455,17 @@ def _text_fix_section(db: DatabaseManager, table: str, view: str) -> None:
                     format_func=lambda v, c=counts, a=allowed: f"{v!r}  ({c[v]} rows)"
                                                                + ("  ✔ in your allowed list" if v in a else ""))
                 fixes += [{"column": g["column"], "old": v, "new": keep} for v in counts if v != keep]
+            if typos:
+                st.markdown("**Possible typos** (nothing is changed unless you tick it)")
+            for i, t in enumerate(typos):
+                if st.checkbox(f"**{t['column']}**: change {t['value']!r} ({t['rows']} rows) to {t['suggestion']!r} "
+                               f"({t['suggestion_rows']} rows, {t['why']})", value=False, key=f"typo_{table}_{i}"):
+                    # every spelling of the typo ('Yazılm', 'yazılm ') goes to the suggestion; applied after the
+                    # spelling groups above, so their choice does not undo this one
+                    key = prof.normalize_text(t["value"])
+                    fixes += [{"column": t["column"], "old": v, "new": t["suggestion"]}
+                              for v in raw_df[t["column"]].dropna().astype(str).unique()
+                              if prof.normalize_text(v) == key]
             if trims:
                 if st.checkbox(f"Also trim extra spaces in {len(trims)} other value(s) with no clean twin",
                                value=True, key=f"trim_{table}"):
