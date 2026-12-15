@@ -21,6 +21,21 @@ RULES = {
 REPORT_COLUMNS = ["excel_row", "column", "value", "rule_broken"]
 
 
+TRUE_WORDS = {"true", "evet", "yes", "1"}
+FALSE_WORDS = {"false", "hayır", "hayir", "no", "0"}
+
+
+def true_false_word(text: str) -> bool | None:
+    """'Evet', 'TRUE', 'yes', '1' -> True; 'Hayır', 'false', 'no', '0' -> False; anything else -> None.
+    Turkish casing aware: 'HAYIR' is 'hayır'."""
+    word = (str(text) if text is not None else "").strip().replace("İ", "i").replace("I", "ı").lower()
+    if word in TRUE_WORDS:
+        return True
+    if word in FALSE_WORDS:
+        return False
+    return None
+
+
 def validate(df: pd.DataFrame, rules: dict = RULES) -> pd.DataFrame:
     """Return one row per violation: Excel row number, column, bad value, rule.
 
@@ -52,7 +67,12 @@ def validate(df: pd.DataFrame, rules: dict = RULES) -> pd.DataFrame:
                                            "rule_broken": label}))
 
         elif rule["type"] == "allowed":
-            bad = present & ~s.isin(rule["values"])             # exact match: "evet" or "Evet " are flagged
+            if pd.api.types.is_bool_dtype(s):
+                # a TRUE/FALSE column holds no text: compare with the words of the list read as TRUE/FALSE
+                allowed = {b for b in map(true_false_word, rule["values"]) if b is not None}
+                bad = present & ~s.isin(allowed)
+            else:
+                bad = present & ~s.isin(rule["values"])         # exact match: "evet" or "Evet " are flagged
             found.append(pd.DataFrame({"excel_row": excel_rows[bad.to_numpy()],
                                        "column": column, "value": s[bad].to_numpy(),
                                        "rule_broken": "not in allowed list"}))
@@ -105,8 +125,9 @@ def rules_to_rows(rules: dict) -> list[dict]:
     return rows
 
 
-def rules_from_rows(rows: list[dict], columns: list[str]) -> tuple[dict, list[str]]:
-    """Turn the editor's rows into a rules dict. Returns (rules, error messages)."""
+def rules_from_rows(rows: list[dict], columns: list[str], true_false_columns=()) -> tuple[dict, list[str]]:
+    """Turn the editor's rows into a rules dict. Returns (rules, error messages).
+    true_false_columns: columns that hold TRUE/FALSE; they take only an allowed-values rule made of TRUE/FALSE words."""
     rules: dict = {}
     errors: list[str] = []
     for i, r in enumerate(rows, start=1):
@@ -119,6 +140,8 @@ def rules_from_rows(rows: list[dict], columns: list[str]) -> tuple[dict, list[st
             errors.append(f"Row {i}: '{col}' is not a column of this table.")
         elif col in rules:
             errors.append(f"'{col}' appears twice: one rule per column.")
+        elif kind == RULE_NUMBER and col in true_false_columns:
+            errors.append(f"{col}: a TRUE/FALSE column cannot have a number range; use Allowed values (Evet, Hayır).")
         elif kind == RULE_NUMBER:
             lo, hi = r.get("min"), r.get("max")
             if _blank(lo) or _blank(hi):
@@ -145,6 +168,11 @@ def rules_from_rows(rows: list[dict], columns: list[str]) -> tuple[dict, list[st
                 continue
             if not values:
                 errors.append(f"{col}: list at least one allowed value, separated by commas.")
+                continue
+            unknown = [v for v in values if true_false_word(v) is None] if col in true_false_columns else []
+            if unknown:
+                errors.append(f"{col}: '{unknown[0]}' is not TRUE/FALSE. This column holds TRUE/FALSE, so list only "
+                              "words such as Evet, Hayır, True, False, 1, 0.")
                 continue
             rules[col] = {"type": "allowed", "values": list(dict.fromkeys(values))}
         else:

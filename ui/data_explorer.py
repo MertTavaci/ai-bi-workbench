@@ -6,7 +6,15 @@ from modules import data_cleaning as clean
 from modules import data_profiling as prof
 from modules.data_ingestion import IngestionError, ingest_file
 from modules.database_manager import DatabaseManager
-from modules.validation import EDITOR_COLUMNS, RULE_ALLOWED, RULE_NUMBER, rules_from_rows, rules_to_rows, validate
+from modules.validation import (
+    EDITOR_COLUMNS,
+    RULE_ALLOWED,
+    RULE_NUMBER,
+    rules_from_rows,
+    rules_to_rows,
+    true_false_word,
+    validate,
+)
 from modules.validation import RULES as EXAMPLE_RULES
 
 
@@ -196,7 +204,8 @@ def _rules_editor(db: DatabaseManager, table: str, df: pd.DataFrame) -> None:
                 "max": st.column_config.NumberColumn("max"),
                 "allowed values": st.column_config.TextColumn("allowed values (comma-separated)")})
         if st.button("Save rules", key=f"save_rules_{table}"):
-            new_rules, errors = rules_from_rows(edited.to_dict("records"), list(df.columns))
+            new_rules, errors = rules_from_rows(edited.to_dict("records"), list(df.columns),
+                                                [c for c in df.columns if pd.api.types.is_bool_dtype(df[c])])
             if errors:
                 for e in errors:
                     st.error(e)
@@ -317,20 +326,17 @@ def _check_replacement(column: str, value: str, rules: dict, numeric: bool = Fal
     return None, value
 
 
-TRUE_WORDS = {"true", "evet", "yes", "1"}
-FALSE_WORDS = {"false", "hayır", "hayir", "no", "0"}
-
-
-def _check_true_false(value: str) -> tuple[str | None, str]:
-    """Fill value for a TRUE/FALSE column. Returns (error or None, "True" or "False")."""
-    word = (value or "").strip().replace("İ", "i").replace("I", "ı").lower()
-    if not word:
+def _check_true_false(value: str, rule: dict | None = None) -> tuple[str | None, str]:
+    """Value for a TRUE/FALSE column. Returns (error or None, "True" or "False"). With an allowed-values rule
+    the value must also be one of the list (read as TRUE/FALSE)."""
+    if not (value or "").strip():
         return "enter a value", ""
-    if word in TRUE_WORDS:
-        return None, "True"
-    if word in FALSE_WORDS:
-        return None, "False"
-    return "must be TRUE or FALSE (Evet / Hayır also work)", value
+    b = true_false_word(value)
+    if b is None:
+        return "must be TRUE or FALSE (Evet / Hayır also work)", value
+    if rule and rule.get("type") == "allowed" and b not in {true_false_word(v) for v in rule["values"]}:
+        return f"must be one of: {', '.join(rule['values'])}", value
+    return None, str(b)
 
 
 RULE_LABELS = {"Keep flagged": None, "Exclude value (set blank)": "rule_blank",
@@ -373,7 +379,7 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
             op = {"op": code, "row": int(r["excel_row"]), "column": r["column"]}
             if code == "rule_replace":
                 if pd.api.types.is_bool_dtype(types[r["column"]]):
-                    err, value = _check_true_false(r["new_value"])
+                    err, value = _check_true_false(r["new_value"], rules.get(r["column"]))
                 else:
                     err, value = _check_replacement(r["column"], r["new_value"], rules)
                 if err:
@@ -423,7 +429,7 @@ def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFram
                 continue
             col, value = r["column"], None
             if code == "missing_fill" and pd.api.types.is_bool_dtype(df[col]):
-                err, value = _check_true_false(r["fill_value"])
+                err, value = _check_true_false(r["fill_value"], db.get_rules(table).get(col))
                 if err:
                     errors.append(f"{col}: {err}")
                     continue

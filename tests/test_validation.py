@@ -71,3 +71,32 @@ def test_space_after_a_closing_quote_is_fine_and_line_breaks_get_their_own_messa
     assert rules_from_rows(rows, ["c"])[0]["c"]["values"] == ["İstanbul, Avrupa", "Ankara"]
     rows[0]["allowed values"] = "Ankara,\nİzmir"
     assert "line break" in rules_from_rows(rows, ["c"])[1][0]
+
+
+def test_allowed_rule_on_a_true_false_column_maps_the_words():
+    df = pd.DataFrame({"ok": pd.array([True, False, None, True], dtype="boolean")})
+    for words in (["Evet", "Hayır"], ["True", "False"], ["TRUE", "FALSE"]):
+        assert validate(df, {"ok": {"type": "allowed", "values": words}}).empty
+    report = validate(df, {"ok": {"type": "allowed", "values": ["Evet"]}})
+    assert report["excel_row"].tolist() == [3]                     # the False cell; the blank is not checked
+
+
+def test_true_false_word():
+    from modules.validation import true_false_word
+    assert [true_false_word(w) for w in ["EVET", "hayır", "HAYIR", " yes ", "0", "belki", ""]] == \
+        [True, False, False, True, False, None, None]
+
+
+def test_rules_editor_rejects_rules_a_true_false_column_cannot_meet():
+    rows = [{"column": "ok", "rule": RULE_ALLOWED, "min": None, "max": None, "allowed values": "Evet, Belki"}]
+    rules, errors = rules_from_rows(rows, ["ok"], true_false_columns=["ok"])
+    assert not rules and "'Belki' is not TRUE/FALSE" in errors[0]
+    rows = [{"column": "ok", "rule": RULE_NUMBER, "min": 0, "max": 1, "allowed values": None}]
+    assert "TRUE/FALSE column" in rules_from_rows(rows, ["ok"], true_false_columns=["ok"])[1][0]
+    rows = [{"column": "ok", "rule": RULE_ALLOWED, "min": None, "max": None, "allowed values": "Evet, Hayır"}]
+    assert rules_from_rows(rows, ["ok"], true_false_columns=["ok"])[1] == []
+
+
+def test_allowed_rule_on_a_plain_bool_column():
+    df = pd.DataFrame({"ok": [True, False, True]})                    # DuckDB returns bool when nothing is blank
+    assert validate(df, {"ok": {"type": "allowed", "values": ["Evet"]}})["excel_row"].tolist() == [3]
