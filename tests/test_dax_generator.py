@@ -203,3 +203,9 @@ def test_summable_column_names(name, kind):
 def test_order_number_names_including_joined_words(name):
     df = pd.DataFrame({name: ["a", "a", "b", "c", "d", "e"], "Revenue": [1.0] * 6})
     assert by_name(d.generate_measures(df, "s"))["Total Orders"].dax == f"DISTINCTCOUNT('s'[{name}])"
+
+
+def test_true_false_column_gets_a_share_measure():
+    df = pd.DataFrame({"ok": pd.array([True, None, False, True], dtype="boolean")})
+    m = by_name(d.generate_measures(df, "t"))
+    assert m["True % (ok)"].dax == "DIVIDE(CALCULATE(COUNTROWS('t'), 't'[ok] = TRUE()), COUNT('t'[ok]))"

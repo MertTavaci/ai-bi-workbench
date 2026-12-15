@@ -21,6 +21,7 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
+| BL-031 | P3 | Idea | A | Power BI paketi: int64'e sığmayan sayı Parquet'i bozuyor | `_parquet_bytes` yalnızca ImportError yakalıyor; OverflowError'da paket hiç üretilmiyor. Parquet atlanıp CSV ile devam edilebilir. (BL-023 review'unda bulundu, eskiden beri var.) |
 | BL-022 | P2 | Idea | A | Büyük tablolarda Data Explorer performansı | Profil her rerun'da yeniden hesaplanıyor; Power BI paketi sayfa ilk açıldığında üretiliyor (indirmede değil). Kesilen SQL sonucunun akışı sonraki sorguya kadar açık kalıyor (gözlenen sorun yok). |
 | BL-024 | P3 | Idea | A | Evet/hayır kolonunda boşları değerle doldurma | Şimdilik anlaşılır bir mesajla engelleniyor (çökme yok); true/false girişi desteklenebilir. |
 | BL-018 | P2 | Idea | R | Phase 4 kararı | Data modeling yapılacak mı? Kapsam: anahtar adayları, ilişki tespiti, star schema. Q-01. Normal sohbette bir `data_modeling` modülü, `ui/data_model.py`, 8 test ve demo veri üreticisi yazıldı ama zip hiç uygulanmadı (2026-12-15'te diskte yok). Yapılırsa sıfırdan, şu bilinen tuzaklarla: tam sayı değerli olmayan float kolon anahtar sanılmasın; küçük tam sayı ID'ler tesadüfen örtüşüp sahte ilişki üretmesin (ad benzerliği şartı). Eksik kalanlar: kullanıcının ilişkiyi onaylaması ve `meta` altında saklanması, Power BI paketine ilişki dokümantasyonu. |
