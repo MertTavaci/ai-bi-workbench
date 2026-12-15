@@ -235,6 +235,22 @@ def _read_csv(data: bytes) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     return parsed, raw, notes
 
 
+def excel_nullable_types(df: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
+    """A blank cell makes pandas store an Excel column of whole numbers as 1.0, NaN, 3.0, and TRUE/FALSE as 1.0/0.0.
+    The raw read keeps each cell's own type, so decide from it: only whole-number cells -> nullable Int64, only
+    TRUE/FALSE cells -> nullable boolean. A column with a text or decimal cell keeps pandas' type."""
+    for col in df.columns:
+        if col not in raw.columns or not (df[col].isna().any() and df[col].notna().any()):
+            continue
+        cells = [v for v in raw[col] if not (isinstance(v, str) and v.strip() == "") and not pd.isna(v)]
+        if cells and all(isinstance(v, bool) for v in cells):
+            df[col] = df[col].astype("boolean")
+        elif cells and all(isinstance(v, int) and not isinstance(v, bool) and -2**63 <= v < 2**63 for v in cells):
+            # values from the raw cells; one outside the Int64 range keeps the column as pandas read it
+            df[col] = pd.array([v if isinstance(v, int) else pd.NA for v in raw[col]], dtype="Int64")
+    return df
+
+
 def blank_rows(df: pd.DataFrame, raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     """Drop completely blank rows at the END (they are not data) and keep blank rows in between, so that row
     numbers still match the file (header = row 1). Returns (df, raw, warnings) with a warning for the kept ones."""
@@ -285,6 +301,8 @@ def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:
             continue  # blank sheet
         df, raw, blank_warnings = blank_rows(df, raw)
         warnings = blank_warnings + silent_change_warnings(df, raw, check_converted)  # BEFORE renaming columns
+        if check_converted:                       # Excel
+            df = excel_nullable_types(df, raw)
         if ext == ".csv":
             df, comma_notes, comma_warnings = decimal_comma_columns(df)
             df, dot_notes, dot_warnings = thousands_dot_columns(df, raw, turkish=bool(comma_notes))

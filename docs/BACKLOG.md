@@ -21,8 +21,8 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
+| BL-031 | P3 | Idea | A | Power BI paketi: int64'e sığmayan sayı Parquet'i bozuyor | `_parquet_bytes` yalnızca ImportError yakalıyor; OverflowError'da paket hiç üretilmiyor. Parquet atlanıp CSV ile devam edilebilir. (BL-023 review'unda bulundu, eskiden beri var.) |
 | BL-022 | P2 | Idea | A | Büyük tablolarda Data Explorer performansı | Profil her rerun'da yeniden hesaplanıyor; Power BI paketi sayfa ilk açıldığında üretiliyor (indirmede değil). Kesilen SQL sonucunun akışı sonraki sorguya kadar açık kalıyor (gözlenen sorun yok). |
-| BL-023 | P3 | Idea | A | Excel'de aradaki boş satır tam sayı kolonu ondalığa çeviriyor | Eskiden beri var; CSV artık yazılı metne bakıp Int64 kullanıyor, Excel aynı yaklaşımı alabilir. |
 | BL-024 | P3 | Idea | A | Evet/hayır kolonunda boşları değerle doldurma | Şimdilik anlaşılır bir mesajla engelleniyor (çökme yok); true/false girişi desteklenebilir. |
 | BL-018 | P2 | Idea | R | Phase 4 kararı | Data modeling yapılacak mı? Kapsam: anahtar adayları, ilişki tespiti, star schema. Q-01. Normal sohbette bir `data_modeling` modülü, `ui/data_model.py`, 8 test ve demo veri üreticisi yazıldı ama zip hiç uygulanmadı (2026-12-15'te diskte yok). Yapılırsa sıfırdan, şu bilinen tuzaklarla: tam sayı değerli olmayan float kolon anahtar sanılmasın; küçük tam sayı ID'ler tesadüfen örtüşüp sahte ilişki üretmesin (ad benzerliği şartı). Eksik kalanlar: kullanıcının ilişkiyi onaylaması ve `meta` altında saklanması, Power BI paketine ilişki dokümantasyonu. |
 | BL-026 | P2 | Idea | U | Power BI doğrulamasının kalanı | Sohbet döneminde kısmi doğrulama yapıldı (eski kodla, çalışan anketi): paket import edildi, Total Rows = 150 ve bir ortalama = 4.4899 SQL ile aynı, yenileme sonrası düzeltmeler göründü. Doğrulanmayan: NPS, top-box, Evet %, Date tablosu ilişkisi, MoM. Güncel kodla tekrar edilince README'deki "not verified" ifadesi güncellenir. |
@@ -71,3 +71,4 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-029 | 2026-12-15 | CSV'de ondalık virgül (`12,5`, `1.234,50`) sayı okunur; tüm değerler sayıysa ve not ile. Excel'de metin saklanan sayılar kapsam dışı. |
 | IDEA-03 | 2026-12-16 | Yazım hatası önerisi: benzerlik (difflib, config'te eşik) + insan onayı; allowed values kuralı varsa yön onu izler. AI kullanılmadı, veri dışarı gitmez. Eş anlamlılar (Online/Internet) kapsam dışı. |
 | BL-030 | 2026-12-16 | Binlik nokta (`2.500`): dosyada ondalık virgül kanıtı varsa binlik okunur (Int64) + not; yoksa değer korunur, uyarı verilir. |
+| BL-023 | 2026-12-16 | Excel'de boş hücre: tam sayı hücreleri Int64, TRUE/FALSE hücreleri boolean kalır (önceden 1.0 ve 1.0/0.0). Karar ham okumadaki hücre tipine göre. |
