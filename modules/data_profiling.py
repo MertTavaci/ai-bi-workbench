@@ -125,10 +125,13 @@ def variant_groups(df: pd.DataFrame) -> list[dict]:
     return groups
 
 
-def _not_a_typo_pair(a: str, b: str) -> bool:
+def _not_a_typo_pair(a: str, b: str, target_is_allowed: bool) -> bool:
     """Look-alikes that are usually different real values: they differ only in digits (2026-Q1 / 2026-Q2,
-    Şube 10 / Şube 11) or one is the other plus an ending (Kadıköy / Kadıköyü, Mağaza / Mağazalar)."""
-    return re.sub(r"\d", "", a) == re.sub(r"\d", "", b) or a.startswith(b) or b.startswith(a)
+    Şube 10 / Şube 11) or one is the other plus an ending (Kadıköy / Kadıköyü, Mağaza / Mağazalar). An ending is
+    accepted as a typo when the target is in the allowed list: 'İstanbu' is then a cut-off 'İstanbul'."""
+    if re.sub(r"\d", "", a) == re.sub(r"\d", "", b):
+        return True
+    return not target_is_allowed and (a.startswith(b) or b.startswith(a))
 
 
 def typo_suggestions(df: pd.DataFrame, rules: dict | None = None) -> list[dict]:
@@ -165,7 +168,7 @@ def typo_suggestions(df: pd.DataFrame, rules: dict | None = None) -> list[dict]:
             for other, h in groups.items():
                 if other == key or (allowed and not is_allowed[other]) or (not allowed and h["rows"] <= g["rows"]):
                     continue
-                if _not_a_typo_pair(key, other):
+                if _not_a_typo_pair(key, other, is_allowed[other]):
                     continue
                 ratio = difflib.SequenceMatcher(None, key, other).ratio()
                 if ratio >= config.TYPO_MIN_SIMILARITY and (key not in best or
@@ -175,6 +178,7 @@ def typo_suggestions(df: pd.DataFrame, rules: dict | None = None) -> list[dict]:
             while target in best:               # follow a chain to its end; counts only grow, so it ends
                 target = best[target][0]
             g, h = groups[key], groups[target]
+            ratio = difflib.SequenceMatcher(None, key, target).ratio()      # against the final target
             out.append({"column": col, "value": g["show"], "spellings": g["spellings"], "rows": g["rows"],
                         "suggestion": h["show"], "suggestion_rows": h["rows"], "similarity": round(ratio, 2),
                         "why": "in your allowed list" if allowed else "more common spelling"})
