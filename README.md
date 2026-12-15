@@ -10,7 +10,7 @@ are implemented. Data modeling (keys, relationships, star schema) is not built y
 ## What it does today
 
 **Data Explorer**
-- Upload CSV and Excel files up to 50 MB (Turkish encodings and `;` delimiters handled; one table per Excel sheet)
+- Upload CSV and Excel files up to 50 MB (Turkish encodings, `;` delimiters and decimal commas such as `1.234,50` handled; one table per Excel sheet)
 - Blank rows inside the data are kept (and reported) so row numbers match the file, counting the header
   as row 1; blank lines before the header or at the end are ignored
 - Profiling: types, missing values, duplicates, IQR outliers, descriptive statistics
@@ -93,7 +93,10 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 - Data modeling (key and relationship detection, star schema) is not built yet (see Roadmap).
 - Power BI: the package is imported by hand and the generated DAX is not verified inside Power BI.
 - Sales measures are chosen from column names, so a column with an unusual name is missed, and an amount column
-  that was read as text (for example `1.234,50`) gets no total.
+  that stays text (a CSV column with even one non-number in it, or an Excel cell stored as text) gets no total.
+- In a CSV, a text column is read as decimal-comma numbers only if every value is one, and a note names it.
+  A column whose commas all look like `1,234` (thousands or decimal?) is kept as text with a warning.
+  Thousands dots without any comma (`2.500`) are read by pandas as decimals (2.5).
 
 
 ## Roadmap
