@@ -97,7 +97,7 @@ def build_readme(table: str, has_parquet: bool, has_log: bool) -> str:
     return f"""# Power BI package for {table}
 
 Files
-- `{table}.csv`: the data (UTF-8). {"`" + table + ".parquet` is the same data in Parquet." if has_parquet else "(No Parquet file: install `pyarrow` to include one.)"}
+- `{table}.csv`: the data (UTF-8). {"`" + table + ".parquet` is the same data in Parquet." if has_parquet else "(No Parquet file: `pyarrow` is not installed, or a whole number does not fit Parquet's 64-bit integers; the CSV has every value.)"}
 - `load_{table}.pq`: Power Query (M) script that loads the CSV with the right data types.
 - `measures.dax`: DAX measures (and a Date table when the data has dates), each with an explanation.
 - `data_dictionary.md`: columns, types, blanks, validity rules and what cleaning was applied.
@@ -122,7 +122,7 @@ def _parquet_bytes(df: pd.DataFrame) -> bytes | None:
         buffer = io.BytesIO()
         df.to_parquet(buffer, index=False)
         return buffer.getvalue()
-    except ImportError:                       # pyarrow / fastparquet not installed: skip Parquet
+    except (ImportError, OverflowError):      # pyarrow missing, or a whole number beyond int64: skip Parquet
         return None
 
 
