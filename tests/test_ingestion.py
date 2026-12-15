@@ -202,3 +202,43 @@ def test_comma_with_three_digits_after_it_is_ambiguous_and_stays_text():
     t = ingest_file("x.csv", b'id,v\n1,"1,234"\n2,"2,500"\n3,12\n')[0]
     assert t.df["v"].tolist() == ["1,234", "2,500", "12"]
     assert any("'v'" in w and "1,234" in w for w in t.warnings)
+
+
+def test_thousands_dots_are_read_as_thousands_in_a_turkish_file():
+    t = ingest_file("x.csv", "id;adet;fiyat\n1;2.500;12,5\n2;1.250;3,5\n3;800;1,0\n".encode("utf-8"))[0]
+    assert t.df["adet"].tolist() == [2500, 1250, 800] and pd.api.types.is_integer_dtype(t.df["adet"])
+    assert any("'adet'" in n and "2.500 -> 2500" in n for n in t.notes)
+    assert not t.warnings
+
+
+def test_without_turkish_evidence_a_possible_thousands_dot_is_only_warned_about():
+    t = ingest_file("x.csv", b"id;v\n1;2.500\n2;1.250\n")[0]
+    assert t.df["v"].tolist() == [2.5, 1.25]                     # unchanged: could be an English decimal point
+    assert any("'v'" in w and "2.500" in w for w in t.warnings)
+
+
+def test_ordinary_decimals_get_no_thousands_warning():
+    t = ingest_file("x.csv", b"id;v;w\n1;2.5;12,5\n2;1.25;3,5\n")[0]
+    assert t.df["v"].tolist() == [2.5, 1.25] and not t.warnings   # not every dot is followed by three digits
+
+
+def test_thousands_dot_column_with_a_blank_row():
+    t = ingest_file("x.csv", "id;adet;fiyat\n1;2.500;12,5\n\n2;1.250;3,5\n".encode("utf-8"))[0]
+    assert t.df["adet"].isna().tolist() == [False, True, False] and t.df["adet"][2] == 1250
+
+
+def test_several_thousands_groups_are_read_too():
+    t = ingest_file("x.csv", "id;v;p\n1;1.250.000;1,5\n2;2.500;2,5\n".encode("utf-8"))[0]
+    assert t.df["v"].tolist() == [1250000, 2500]
+    t = ingest_file("x.csv", b"id;v\n1;1.250.000\n2;2.000.000\n")[0]         # no Turkish evidence: text + warning
+    assert t.df["v"].tolist() == ["1.250.000", "2.000.000"] and any("'v'" in w for w in t.warnings)
+
+
+def test_a_number_too_large_for_whole_numbers_does_not_break_the_upload():
+    t = ingest_file("x.csv", "id;v;p\n1;99999999999999999999;1,5\n2;1.000;2,5\n".encode("utf-8"))[0]
+    assert any("'v'" in w for w in t.warnings)
+
+
+def test_a_leading_zero_group_is_not_a_thousands_dot():
+    t = ingest_file("x.csv", "id;v;p\n1;0.500;1,5\n2;1.250;2,5\n".encode("utf-8"))[0]
+    assert t.df["v"].tolist() == [0.5, 1.25]

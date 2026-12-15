@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pandas.api.types import is_bool_dtype, is_numeric_dtype
+from pandas.api.types import is_bool_dtype, is_integer_dtype, is_numeric_dtype
 
 import config
 
@@ -156,6 +156,44 @@ def decimal_comma_columns(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str], li
     return df, notes, warnings
 
 
+# "2.500" or "1.250.000": a dot followed by exactly three digits, as many times as needed. The first group does not
+# start with 0, so "0.500" stays a decimal.
+THOUSANDS_DOT = re.compile(r"[+-]?[1-9]\d{0,2}(?:\.\d{3})+", re.ASCII)
+PLAIN_INTEGER = re.compile(r"[+-]?\d+", re.ASCII)
+
+
+def thousands_dot_columns(df: pd.DataFrame, raw: pd.DataFrame, turkish: bool) -> tuple[pd.DataFrame, list[str], list[str]]:
+    """pandas reads "2.500" as 2.5 and leaves "1.250.000" as text. In a column where every value is a whole number
+    and at least one is written with thousands dots, that reading is probably wrong. If the file is known to be
+    Turkish (another column used a decimal comma), the column is read again as whole numbers; otherwise it is left
+    as it is, with a warning. Returns (df, notes, warnings)."""
+    notes, warnings = [], []
+    for col in df.columns:
+        if col not in raw.columns or is_bool_dtype(df[col]) or is_integer_dtype(df[col]):
+            continue
+        written = raw[col].fillna("").astype(str).str.strip()
+        filled = written[written != ""]
+        dotted = filled[filled.map(lambda v: THOUSANDS_DOT.fullmatch(v) is not None)]
+        if not len(dotted) or not filled.map(lambda v: THOUSANDS_DOT.fullmatch(v) is not None
+                                             or PLAIN_INTEGER.fullmatch(v) is not None).all():
+            continue
+        example, shown = dotted.iloc[0], df[col][dotted.index[0]]
+        read_as = f"{shown:.15g}" if is_numeric_dtype(df[col]) else "text"
+        if turkish:
+            try:
+                df[col] = pd.to_numeric(written.str.replace(".", "", regex=False).replace("", pd.NA)).astype("Int64")
+            except (OverflowError, TypeError, ValueError):
+                warnings.append(f"Column '{col}': has thousands dots ({example}) but a value is too large for a "
+                                f"whole-number column, so it was kept as read ({read_as}).")
+                continue
+            notes.append(f"Column '{col}': dots read as thousands separators ({example} -> {df[col][dotted.index[0]]}), "
+                         "because the file uses decimal commas.")
+        else:
+            warnings.append(f"Column '{col}': {example} was read as {read_as}. If the dot is a thousands separator, "
+                            "fix the file (for example remove the dots) and upload it again.")
+    return df, notes, warnings
+
+
 def _read_csv(data: bytes) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     """Returns (parsed, raw_text, notes). raw_text keeps every cell as written.
     Blank lines inside the data become blank rows, so row numbers match the file (header = row 1)."""
@@ -249,7 +287,8 @@ def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:
         warnings = blank_warnings + silent_change_warnings(df, raw, check_converted)  # BEFORE renaming columns
         if ext == ".csv":
             df, comma_notes, comma_warnings = decimal_comma_columns(df)
-            notes, warnings = notes + comma_notes, warnings + comma_warnings
+            df, dot_notes, dot_warnings = thousands_dot_columns(df, raw, turkish=bool(comma_notes))
+            notes, warnings = notes + comma_notes + dot_notes, warnings + comma_warnings + dot_warnings
         df = df.copy()
         df.columns, col_notes = make_columns_unique(df.columns)
         name = stem if sheet is None or len(frames) == 1 else f"{stem}_{sanitize_identifier(sheet, 'sheet')}"

@@ -21,7 +21,6 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
-| BL-030 | P2 | Idea | A | CSV'de virgülsüz binlik nokta (`2.500`) ondalık okunuyor | pandas kolonu 2.5 olarak sayıya çeviriyor, uyarı yok. Dosyada başka kolonlar ondalık virgül kullanıyorsa bu kolon da Türkçe biçimde okunmalı (BL-029 review'unda bulundu). |
 | BL-022 | P2 | Idea | A | Büyük tablolarda Data Explorer performansı | Profil her rerun'da yeniden hesaplanıyor; Power BI paketi sayfa ilk açıldığında üretiliyor (indirmede değil). Kesilen SQL sonucunun akışı sonraki sorguya kadar açık kalıyor (gözlenen sorun yok). |
 | BL-023 | P3 | Idea | A | Excel'de aradaki boş satır tam sayı kolonu ondalığa çeviriyor | Eskiden beri var; CSV artık yazılı metne bakıp Int64 kullanıyor, Excel aynı yaklaşımı alabilir. |
 | BL-024 | P3 | Idea | A | Evet/hayır kolonunda boşları değerle doldurma | Şimdilik anlaşılır bir mesajla engelleniyor (çökme yok); true/false girişi desteklenebilir. |
@@ -71,3 +70,4 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-025 | 2026-12-15 | DAX satış ölçüleri: Total <kolon>, Total Orders, Average Order Value, gelir MoM; kolonlar adından seçilir, varsayımlar ölçüde yazılı. 2 review turu. Power BI'da denenmedi (BL-026). (PR #6) |
 | BL-029 | 2026-12-15 | CSV'de ondalık virgül (`12,5`, `1.234,50`) sayı okunur; tüm değerler sayıysa ve not ile. Excel'de metin saklanan sayılar kapsam dışı. |
 | IDEA-03 | 2026-12-16 | Yazım hatası önerisi: benzerlik (difflib, config'te eşik) + insan onayı; allowed values kuralı varsa yön onu izler. AI kullanılmadı, veri dışarı gitmez. Eş anlamlılar (Online/Internet) kapsam dışı. |
+| BL-030 | 2026-12-16 | Binlik nokta (`2.500`): dosyada ondalık virgül kanıtı varsa binlik okunur (Int64) + not; yoksa değer korunur, uyarı verilir. |
