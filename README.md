@@ -94,8 +94,9 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 - Power BI: the package is imported by hand and the generated DAX is not verified inside Power BI.
 - Sales measures are chosen from column names, so a column with an unusual name is missed, and an amount column
   that stays text (a CSV column with even one non-number in it, or an Excel cell stored as text) gets no total.
-- In a CSV, a text column is read as decimal-comma numbers only if every value is one; `1,234` in an
-  English-style file would be read as 1.234. A note on upload names every column read this way.
+- In a CSV, a text column is read as decimal-comma numbers only if every value is one, and a note names it.
+  A column whose commas all look like `1,234` (thousands or decimal?) is kept as text with a warning.
+  Thousands dots without any comma (`2.500`) are read by pandas as decimals (2.5).
 
 
 ## Roadmap
