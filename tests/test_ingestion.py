@@ -184,3 +184,21 @@ def test_decimal_comma_column_with_a_blank_row_keeps_row_numbers():
     assert t.df["tutar"].isna().tolist() == [False, True, False]
     report = validate(t.df, {"tutar": {"type": "range", "min": 0, "max": 10}})
     assert report["excel_row"].tolist() == [4]
+
+
+def test_non_ascii_digits_stay_text_instead_of_breaking_the_upload():
+    t = ingest_file("x.csv", "id;v\n1;１２,５\n2;3,5\n".encode("utf-8"))[0]
+    assert t.df["v"].tolist() == ["１２,５", "3,5"]
+
+
+def test_note_shows_a_large_number_in_full():
+    t = ingest_file("x.csv", "id;v\n1;1.234.567,89\n2;3,5\n".encode("utf-8"))[0]
+    assert t.df["v"].tolist() == [1234567.89, 3.5]
+    assert any("1.234.567,89 -> 1234567.89" in n for n in t.notes)
+
+
+def test_comma_with_three_digits_after_it_is_ambiguous_and_stays_text():
+    # "1,234" is one thousand two hundred thirty-four in an English file, 1.234 in a Turkish one
+    t = ingest_file("x.csv", b'id,v\n1,"1,234"\n2,"2,500"\n3,12\n')[0]
+    assert t.df["v"].tolist() == ["1,234", "2,500", "12"]
+    assert any("'v'" in w and "1,234" in w for w in t.warnings)
