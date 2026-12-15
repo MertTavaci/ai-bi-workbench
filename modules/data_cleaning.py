@@ -73,6 +73,10 @@ def apply_operations(df: pd.DataFrame, ops: list[dict]) -> tuple[pd.DataFrame, p
             if is_integer_dtype(cleaned[col]):
                 cleaned[col] = cleaned[col].astype("float64")   # integers cannot hold a blank
             new = None if new is None else float(new)
+        elif is_bool_dtype(cleaned[col]) and new is not None:
+            if str(new) not in ("True", "False"):                # the UI stores exactly these; never guess
+                raise ValueError(f"{col}: a TRUE/FALSE column takes True or False, not {new!r}")
+            new = str(new) == "True"
         idx = cleaned.index[pos]
         old = cleaned.at[idx, col]
         cleaned.at[idx, col] = np.nan if new is None else new

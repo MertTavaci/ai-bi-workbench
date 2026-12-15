@@ -317,6 +317,22 @@ def _check_replacement(column: str, value: str, rules: dict, numeric: bool = Fal
     return None, value
 
 
+TRUE_WORDS = {"true", "evet", "yes", "1"}
+FALSE_WORDS = {"false", "hayır", "hayir", "no", "0"}
+
+
+def _check_true_false(value: str) -> tuple[str | None, str]:
+    """Fill value for a TRUE/FALSE column. Returns (error or None, "True" or "False")."""
+    word = (value or "").strip().replace("İ", "i").replace("I", "ı").lower()
+    if not word:
+        return "enter a value", ""
+    if word in TRUE_WORDS:
+        return None, "True"
+    if word in FALSE_WORDS:
+        return None, "False"
+    return "must be TRUE or FALSE (Evet / Hayır also work)", value
+
+
 RULE_LABELS = {"Keep flagged": None, "Exclude value (set blank)": "rule_blank",
                "Replace with value": "rule_replace", "Drop whole row": "rule_drop"}
 KEEP_BLANK = "Keep blank (left out of calculations)"
@@ -349,13 +365,17 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
                        "new_value": st.column_config.TextColumn("new value (only for 'Replace')")})
     if st.button("Apply decisions", key=f"apply_rules_{table}"):
         ops, errors = [], []
+        types = db.get_table(table).dtypes
         for r in edited.to_dict("records"):
             code = RULE_LABELS[r["action"]]
             if code is None:
                 continue
             op = {"op": code, "row": int(r["excel_row"]), "column": r["column"]}
             if code == "rule_replace":
-                err, value = _check_replacement(r["column"], r["new_value"], rules)
+                if pd.api.types.is_bool_dtype(types[r["column"]]):
+                    err, value = _check_true_false(r["new_value"])
+                else:
+                    err, value = _check_replacement(r["column"], r["new_value"], rules)
                 if err:
                     errors.append(f"Row {r['excel_row']} ({r['column']}): {err}")
                     continue
@@ -403,10 +423,11 @@ def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFram
                 continue
             col, value = r["column"], None
             if code == "missing_fill" and pd.api.types.is_bool_dtype(df[col]):
-                errors.append(f"{col}: filling a True/False column is not supported yet. Keep the blanks "
-                              "or drop those rows.")
-                continue
-            if code == "missing_fill":
+                err, value = _check_true_false(r["fill_value"])
+                if err:
+                    errors.append(f"{col}: {err}")
+                    continue
+            elif code == "missing_fill":
                 numeric = pd.api.types.is_numeric_dtype(df[col])
                 err, value = _check_replacement(col, r["fill_value"], db.get_rules(table), numeric=numeric)
                 if err:

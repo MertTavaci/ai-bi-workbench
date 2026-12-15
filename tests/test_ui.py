@@ -128,3 +128,12 @@ def test_typo_fix_uses_the_spelling_chosen_for_its_target():
     next(b for b in at.button if "Approve and create cleaned table" in b.label).click().run()
     assert not at.exception
     assert at.session_state["db"].get_cleaned("t")["d"].value_counts().to_dict() == {"yazılım": 13}
+
+
+def test_true_false_fill_values():
+    from ui.data_explorer import _check_true_false
+    for typed, saved in [("TRUE", "True"), ("evet", "True"), (" Hayır ", "False"), ("no", "False"), ("1", "True"),
+                         ("0", "False")]:
+        assert _check_true_false(typed) == (None, saved)
+    assert _check_true_false("belki")[0] == "must be TRUE or FALSE (Evet / Hayır also work)"
+    assert _check_true_false("")[0] == "enter a value"
