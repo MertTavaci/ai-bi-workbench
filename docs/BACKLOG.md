@@ -72,4 +72,4 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-023 | 2026-12-16 | Excel'de boş hücre: tam sayı hücreleri Int64, TRUE/FALSE hücreleri boolean kalır (önceden 1.0 ve 1.0/0.0). Karar ham okumadaki hücre tipine göre. |
 | BL-024 | 2026-12-16 | TRUE/FALSE kolonunda boşluk doldurma: TRUE/FALSE, Evet/Hayır, Yes/No, 1/0 kabul edilir; kolon boolean kalır. |
 | BL-032 | 2026-12-16 | TRUE/FALSE kolonunda allowed values: liste (Evet/Hayır, True/False, 1/0) TRUE/FALSE'a çevrilip karşılaştırılır; değiştirme/doldurma değeri de kurala uymalı. |
-| BL-031 | 2026-12-16 | Power BI paketi: int64'e sığmayan sayıda Parquet atlanır, paket CSV ile yine üretilir; README nedenini söyler. |
+| BL-031 | 2026-12-16 | 19 basamaktan uzun tam sayı: yüklemede kolon metin olarak kalır ve uyarı çıkar (eskiden DuckDB'den yuvarlanmış ondalık dönüyordu); Power BI paketi bu durumda da üretilir. |
