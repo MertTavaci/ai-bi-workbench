@@ -263,6 +263,12 @@ def test_excel_text_stored_number_still_gives_its_warning():
     assert any("converted to numbers" in w for w in t.warnings)
 
 
-def test_excel_whole_number_too_large_for_int64_keeps_the_upload_working():
+def test_whole_number_too_large_for_int64_is_kept_as_text_with_a_warning():
     t = ingest_file("x.xlsx", _xlsx([(-2**70, 1), (None, None), (5, 2)]))[0]          # too large for Int64
-    assert t.df["a"].dtype == "float64"
+    assert t.df["a"].tolist()[0].startswith("-118059162071741") and pd.isna(t.df["a"][1])  # Excel keeps 15 digits
+    assert any("too large" in w for w in t.warnings)
+    t = ingest_file("x.csv", b"id,v\n1180591620717411303424,1\n1,2\n")[0]
+    assert t.df["id"].tolist() == ["1180591620717411303424", "1"]
+    db = DatabaseManager(":memory:")
+    name = db.load_dataframe(t.df, "t", "x.csv")
+    assert db.get_table(name)["id"].tolist() == ["1180591620717411303424", "1"]          # every digit survives
