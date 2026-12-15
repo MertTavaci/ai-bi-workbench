@@ -105,3 +105,26 @@ def test_typo_is_fixed_only_after_it_is_ticked_and_approved():
     assert not at.exception
     cleaned = at.session_state["db"].get_cleaned("calisan")
     assert cleaned["Departman"].value_counts().to_dict() == {"Yazılım": 10, "Satış": 5}
+
+
+def _typo_variant_page() -> None:
+    import pandas as pd
+    import streamlit as st
+
+    from modules.database_manager import DatabaseManager
+    from ui import data_explorer
+
+    if "db" not in st.session_state:
+        db = DatabaseManager(":memory:")
+        db.load_dataframe(pd.DataFrame({"d": ["Yazılım"] * 8 + ["yazılım"] * 3 + ["Yazılm"] * 2}), "t", "t.csv")
+        st.session_state["db"] = db
+    data_explorer.render(st.session_state["db"])
+
+
+def test_typo_fix_uses_the_spelling_chosen_for_its_target():
+    at = AppTest.from_function(_typo_variant_page, default_timeout=60).run()
+    next(s for s in at.selectbox if "which spelling" in s.label).set_value("yazılım").run()
+    next(c for c in at.checkbox if "Yazılm" in c.label).check().run()
+    next(b for b in at.button if "Approve and create cleaned table" in b.label).click().run()
+    assert not at.exception
+    assert at.session_state["db"].get_cleaned("t")["d"].value_counts().to_dict() == {"yazılım": 13}
