@@ -94,3 +94,24 @@ def test_blank_in_a_true_false_column_can_be_filled():
     out, log = c.apply_operations(df, [{"op": "missing_fill", "row": 3, "column": "ok", "value": "False"}])
     assert str(out["ok"].dtype) == "boolean" and out["ok"].tolist() == [True, False, False]
     assert log["new_value"].tolist() == ["False"]
+
+
+def test_true_false_column_accepts_only_true_or_false_and_never_guesses():
+    df = pd.DataFrame({"ok": pd.array([True, None, False], dtype="boolean")})
+    out, _ = c.apply_operations(df, [{"op": "rule_replace", "row": 2, "column": "ok", "value": "True"}])
+    assert out["ok"].tolist()[0] is True
+    import pytest
+    with pytest.raises(ValueError):
+        c.apply_operations(df, [{"op": "rule_replace", "row": 2, "column": "ok", "value": "Evet"}])
+
+
+def test_true_false_fill_survives_saving_and_replaying_the_log():
+    from modules.database_manager import DatabaseManager
+    db = DatabaseManager(":memory:")
+    name = db.load_dataframe(pd.DataFrame({"ok": pd.array([True, None, False], dtype="boolean")}), "t", "t.xlsx")
+    ops = [{"op": "missing_fill", "row": 3, "column": "ok", "value": "True"}]
+    cleaned, log = c.apply_operations(db.get_table(name), ops)
+    db.save_cleaned(name, cleaned, log)
+    replayed, _ = c.apply_operations(db.get_table(name), c.ops_from_log(db.list_transformations(name)))
+    assert replayed["ok"].tolist() == [True, True, False]
+    assert pd.api.types.is_bool_dtype(db.get_cleaned(name)["ok"])          # stored as BOOLEAN, not text
