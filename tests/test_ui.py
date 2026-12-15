@@ -137,3 +137,10 @@ def test_true_false_fill_values():
         assert _check_true_false(typed) == (None, saved)
     assert _check_true_false("belki")[0] == "must be TRUE or FALSE (Evet / Hayır also work)"
     assert _check_true_false("")[0] == "enter a value"
+
+
+def test_true_false_replacement_must_follow_the_allowed_rule():
+    from ui.data_explorer import _check_true_false
+    rule = {"type": "allowed", "values": ["Evet"]}
+    assert _check_true_false("evet", rule) == (None, "True")
+    assert _check_true_false("Hayır", rule)[0] == "must be one of: Evet"

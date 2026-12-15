@@ -71,3 +71,17 @@ def test_space_after_a_closing_quote_is_fine_and_line_breaks_get_their_own_messa
     assert rules_from_rows(rows, ["c"])[0]["c"]["values"] == ["İstanbul, Avrupa", "Ankara"]
     rows[0]["allowed values"] = "Ankara,\nİzmir"
     assert "line break" in rules_from_rows(rows, ["c"])[1][0]
+
+
+def test_allowed_rule_on_a_true_false_column_maps_the_words():
+    df = pd.DataFrame({"ok": pd.array([True, False, None, True], dtype="boolean")})
+    for words in (["Evet", "Hayır"], ["True", "False"], ["TRUE", "FALSE"]):
+        assert validate(df, {"ok": {"type": "allowed", "values": words}}).empty
+    report = validate(df, {"ok": {"type": "allowed", "values": ["Evet"]}})
+    assert report["excel_row"].tolist() == [3]                     # the False cell; the blank is not checked
+
+
+def test_true_false_word():
+    from modules.validation import true_false_word
+    assert [true_false_word(w) for w in ["EVET", "hayır", "HAYIR", " yes ", "0", "belki", ""]] == \
+        [True, False, False, True, False, None, None]

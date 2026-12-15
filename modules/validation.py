@@ -21,6 +21,21 @@ RULES = {
 REPORT_COLUMNS = ["excel_row", "column", "value", "rule_broken"]
 
 
+TRUE_WORDS = {"true", "evet", "yes", "1"}
+FALSE_WORDS = {"false", "hayır", "hayir", "no", "0"}
+
+
+def true_false_word(text: str) -> bool | None:
+    """'Evet', 'TRUE', 'yes', '1' -> True; 'Hayır', 'false', 'no', '0' -> False; anything else -> None.
+    Turkish casing aware: 'HAYIR' is 'hayır'."""
+    word = (str(text) if text is not None else "").strip().replace("İ", "i").replace("I", "ı").lower()
+    if word in TRUE_WORDS:
+        return True
+    if word in FALSE_WORDS:
+        return False
+    return None
+
+
 def validate(df: pd.DataFrame, rules: dict = RULES) -> pd.DataFrame:
     """Return one row per violation: Excel row number, column, bad value, rule.
 
@@ -52,7 +67,12 @@ def validate(df: pd.DataFrame, rules: dict = RULES) -> pd.DataFrame:
                                            "rule_broken": label}))
 
         elif rule["type"] == "allowed":
-            bad = present & ~s.isin(rule["values"])             # exact match: "evet" or "Evet " are flagged
+            if pd.api.types.is_bool_dtype(s):
+                # a TRUE/FALSE column holds no text: compare with the words of the list read as TRUE/FALSE
+                allowed = {b for b in map(true_false_word, rule["values"]) if b is not None}
+                bad = present & ~s.isin(allowed)
+            else:
+                bad = present & ~s.isin(rule["values"])         # exact match: "evet" or "Evet " are flagged
             found.append(pd.DataFrame({"excel_row": excel_rows[bad.to_numpy()],
                                        "column": column, "value": s[bad].to_numpy(),
                                        "rule_broken": "not in allowed list"}))
