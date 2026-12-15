@@ -87,3 +87,10 @@ def test_duplicate_groups_use_excel_rows_and_keep_first():
 
 def test_no_duplicate_groups_on_clean_table():
     assert c.find_duplicate_groups(pd.DataFrame({"a": [1, 2, 3]})) == []
+
+
+def test_blank_in_a_true_false_column_can_be_filled():
+    df = pd.DataFrame({"ok": pd.array([True, None, False], dtype="boolean")})
+    out, log = c.apply_operations(df, [{"op": "missing_fill", "row": 3, "column": "ok", "value": "False"}])
+    assert str(out["ok"].dtype) == "boolean" and out["ok"].tolist() == [True, False, False]
+    assert log["new_value"].tolist() == ["False"]
