@@ -123,6 +123,39 @@ def _decode_csv(data: bytes) -> tuple[str, str]:
     raise IngestionError("Could not decode the CSV with any supported encoding.")
 
 
+# Turkish number format: "12,5", "-7,25", "1.234,50" (dot = thousands, comma = decimal). Dates such as 15.01.2026 do
+# not match: thousands groups have exactly three digits.
+TR_NUMBER = re.compile(r"[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?", re.ASCII)   # 0-9 only, not ١٢ or １２
+# "1,234" is 1234 in an English file and 1.234 in a Turkish one: when every comma looks like this, we do not guess.
+AMBIGUOUS_COMMA = re.compile(r"[+-]?\d{1,3},\d{3}", re.ASCII)
+
+
+def decimal_comma_columns(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str], list[str]]:
+    """Text columns in which EVERY value is a number written the Turkish way, and at least one has a decimal comma,
+    become numbers. A column with any other value is left as text. Returns (df, notes, warnings)."""
+    notes, warnings = [], []
+    for col in df.columns:
+        if is_numeric_dtype(df[col]) or is_bool_dtype(df[col]):
+            continue
+        values = df[col].dropna().astype(str).str.strip()
+        values = values[values != ""]
+        if not len(values) or not values.str.contains(",", regex=False).any():
+            continue
+        if not values.map(lambda v: TR_NUMBER.fullmatch(v) is not None).all():
+            continue
+        with_comma = values[values.str.contains(",", regex=False)]
+        if with_comma.map(lambda v: AMBIGUOUS_COMMA.fullmatch(v) is not None).all():
+            warnings.append(f"Column '{col}': kept as text because a value like {with_comma.iloc[0]} could mean a "
+                            "thousands separator or a decimal comma. Fix it in the file if it should be a number.")
+            continue
+        text = df[col].astype("string").str.strip()
+        df[col] = pd.to_numeric(text.str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
+                                .replace("", pd.NA), errors="raise").astype("float64")
+        example = values.iloc[0]
+        notes.append(f"Column '{col}': read numbers with a decimal comma ({example} -> {df[col][values.index[0]]:.15g}).")
+    return df, notes, warnings
+
+
 def _read_csv(data: bytes) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     """Returns (parsed, raw_text, notes). raw_text keeps every cell as written.
     Blank lines inside the data become blank rows, so row numbers match the file (header = row 1)."""
@@ -214,6 +247,9 @@ def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:
             continue  # blank sheet
         df, raw, blank_warnings = blank_rows(df, raw)
         warnings = blank_warnings + silent_change_warnings(df, raw, check_converted)  # BEFORE renaming columns
+        if ext == ".csv":
+            df, comma_notes, comma_warnings = decimal_comma_columns(df)
+            notes, warnings = notes + comma_notes, warnings + comma_warnings
         df = df.copy()
         df.columns, col_notes = make_columns_unique(df.columns)
         name = stem if sheet is None or len(frames) == 1 else f"{stem}_{sanitize_identifier(sheet, 'sheet')}"

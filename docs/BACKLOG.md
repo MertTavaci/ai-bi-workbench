@@ -21,12 +21,11 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
-| BL-029 | P1 | Ready | A | CSV'de ondalık virgül sayı olarak okunmuyor | R17 ihlali. `;` ayırıcılı Türkçe CSV'de `12,5` metin (str) kalıyor; tutar kolonu sayı olmadığı için profil, kurallar, DAX (Total ...) ve SQL toplamları çalışmıyor. BL-025 denemesinde bulundu (2026-12-15). Binlik nokta (`1.234,5`) ve sessiz değişiklik uyarısı birlikte düşünülmeli. |
+| BL-030 | P2 | Idea | A | CSV'de virgülsüz binlik nokta (`2.500`) ondalık okunuyor | pandas kolonu 2.5 olarak sayıya çeviriyor, uyarı yok. Dosyada başka kolonlar ondalık virgül kullanıyorsa bu kolon da Türkçe biçimde okunmalı (BL-029 review'unda bulundu). |
 | BL-022 | P2 | Idea | A | Büyük tablolarda Data Explorer performansı | Profil her rerun'da yeniden hesaplanıyor; Power BI paketi sayfa ilk açıldığında üretiliyor (indirmede değil). Kesilen SQL sonucunun akışı sonraki sorguya kadar açık kalıyor (gözlenen sorun yok). |
 | BL-023 | P3 | Idea | A | Excel'de aradaki boş satır tam sayı kolonu ondalığa çeviriyor | Eskiden beri var; CSV artık yazılı metne bakıp Int64 kullanıyor, Excel aynı yaklaşımı alabilir. |
 | BL-024 | P3 | Idea | A | Evet/hayır kolonunda boşları değerle doldurma | Şimdilik anlaşılır bir mesajla engelleniyor (çökme yok); true/false girişi desteklenebilir. |
 | BL-018 | P2 | Idea | R | Phase 4 kararı | Data modeling yapılacak mı? Kapsam: anahtar adayları, ilişki tespiti, star schema. Q-01. Normal sohbette bir `data_modeling` modülü, `ui/data_model.py`, 8 test ve demo veri üreticisi yazıldı ama zip hiç uygulanmadı (2026-12-15'te diskte yok). Yapılırsa sıfırdan, şu bilinen tuzaklarla: tam sayı değerli olmayan float kolon anahtar sanılmasın; küçük tam sayı ID'ler tesadüfen örtüşüp sahte ilişki üretmesin (ad benzerliği şartı). Eksik kalanlar: kullanıcının ilişkiyi onaylaması ve `meta` altında saklanması, Power BI paketine ilişki dokümantasyonu. |
-| BL-025 | P2 | Review | U | DAX: satış tablosu ölçüleri | Üretici anket odaklı. Tutar kolonları için `Total Revenue = SUM(...)`, Total Orders, Average Order Value, aylık gelir değişimi; sonra Power BI'da doğrulama. |
 | BL-026 | P2 | Idea | U | Power BI doğrulamasının kalanı | Sohbet döneminde kısmi doğrulama yapıldı (eski kodla, çalışan anketi): paket import edildi, Total Rows = 150 ve bir ortalama = 4.4899 SQL ile aynı, yenileme sonrası düzeltmeler göründü. Doğrulanmayan: NPS, top-box, Evet %, Date tablosu ilişkisi, MoM. Güncel kodla tekrar edilince README'deki "not verified" ifadesi güncellenir. |
 | BL-027 | P2 | Idea | U | Gerçek API ile AI doğrulaması | Gerçek anahtarla bir soru, prompt gösterimi ve en az bir hata mesajı (ör. geçersiz anahtar). API, Claude Pro'dan ayrı faturalanır. |
 | BL-028 | P3 | Idea | U | Repo public olmadan önce kontrol | `test.xlsx` 2026-12-15'te bakıldı: isim/iletişim yok, katılımcılar R### kodlu; verinin gerçek olup olmadığını kullanıcı teyit etsin. Commit e-postasını GitHub noreply adresine geçirmeyi değerlendir (geçmiş değişmez). README'ye ekran görüntüsü, GitHub About ve topics. README'de "All rights reserved" ve Known limitations zaten var. |
@@ -70,3 +69,5 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-016 | 2026-12-14 | `_original` soneki rezerve. (PR #3) |
 | BL-019 | 2026-12-14 | Tırnaklı değer virgül içerebilir; hatalı tırnak açık hata verir. (PR #3) |
 | BL-020 | 2026-12-14 | Değiştirme değeri `3`, `3.0` değil. (PR #3) |
+| BL-025 | 2026-12-15 | DAX satış ölçüleri: Total <kolon>, Total Orders, Average Order Value, gelir MoM; kolonlar adından seçilir, varsayımlar ölçüde yazılı. 2 review turu. Power BI'da denenmedi (BL-026). (PR #6) |
+| BL-029 | 2026-12-15 | CSV'de ondalık virgül (`12,5`, `1.234,50`) sayı okunur; tüm değerler sayıysa ve not ile. Excel'de metin saklanan sayılar kapsam dışı. |
