@@ -195,4 +195,6 @@ def test_data_model_page_loads_the_demo_and_shows_relationships():
     rels = next(d.value for d in at.dataframe if "orphan_rows" in d.value.columns)
     assert set(rels["from_column"]) == {"customer_id", "product_id"} and rels["orphan_rows"].sum() == 3
     assert any("orphan rows" in w.value for w in at.warning)
+    at.button[0].click().run()                                   # a second click does not load copies
+    assert any("already loaded" in m.value for m in at.success) and len(at.session_state["db"].list_datasets()) == 3
 
