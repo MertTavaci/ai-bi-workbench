@@ -234,13 +234,14 @@ def _duplicates_section(db: DatabaseManager, table: str, view: str, df: pd.DataF
                "cannot be two different people. When the row includes an ID (as respondent numbers do), repeats "
                "are very likely double submissions.")
     dropped = {o["row"] for o in _existing_ops(db, table) if o["op"] in clean.DUP_ACTIONS}
-    rows = [{"excel_rows": ", ".join(map(str, g["rows"])), "copies": len(g["rows"]), "example": g["preview"],
-             "action": KEEP_FIRST if any(r in dropped for r in g["rows"][1:]) else KEEP_ALL} for g in groups]
     all_at_once = len(groups) > config.RULES_EDITOR_MAX_ROWS
     if all_at_once:                     # too many groups to decide one by one: one choice for all of them
         st.info(f"{len(groups):,} groups are too many to decide one by one, so the choice below applies to all.")
         rows = [{"groups": len(groups), "copies": sum(len(g["rows"]) for g in groups),
                  "action": KEEP_FIRST if dropped else KEEP_ALL}]
+    else:
+        rows = [{"excel_rows": ", ".join(map(str, g["rows"])), "copies": len(g["rows"]), "example": g["preview"],
+                 "action": KEEP_FIRST if any(r in dropped for r in g["rows"][1:]) else KEEP_ALL} for g in groups]
     edited = st.data_editor(
         pd.DataFrame(rows), hide_index=True, width="stretch", key=f"dups_editor_{table}_{all_at_once}",
         disabled=["groups", "copies"] if all_at_once else ["excel_rows", "copies", "example"],
