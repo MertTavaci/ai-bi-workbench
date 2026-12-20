@@ -1,4 +1,4 @@
-"""Data modeling helpers: key candidates (relationships come next, see docs/BACKLOG.md BL-034).
+"""Data modeling helpers: key candidates and relationships between tables.
 
 Nothing here changes data. Every result is a suggestion for a person to confirm.
 """
@@ -7,6 +7,7 @@ import re
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_float_dtype, is_integer_dtype, is_object_dtype, is_string_dtype
 
+import config
 from modules.data_profiling import normalize_text
 
 KEY = "Key candidate"
@@ -20,13 +21,21 @@ SHORT_ID_WORDS = ("id", "no", "nr")
 LONG_ID_WORDS = ("key", "kod", "code", "number", "numara")
 
 
+def _tokens(column: str) -> list[str]:
+    name = str(column).strip()
+    if re.fullmatch(r"[A-Z]{2,}ID", name) and name not in ("VALID", "PAID", "VOID"):
+        name = name[:-2] + " ID"                                       # "ORDERID" -> "ORDER ID"
+    name = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name)                  # "OrderID" -> "Order ID"
+    return [t for t in re.split(r"[^a-z0-9]+", normalize_text(name)) if t]
+
+
+def _is_id_word(token: str) -> bool:
+    return token in SHORT_ID_WORDS or any(token.startswith(w) and len(token) - len(w) <= 3 for w in LONG_ID_WORDS)
+
+
 def looks_like_id(column: str) -> bool:
-    if re.fullmatch(r"[A-Z]{2,}ID", str(column).strip()) and str(column).strip() not in ("VALID", "PAID", "VOID"):
-        return True                                                    # "ORDERID", "CUSTOMERID"
-    name = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(column))           # "OrderID" -> "Order ID"
-    tokens = [t for t in re.split(r"[^a-z0-9]+", normalize_text(name)) if t]
-    return any(t in SHORT_ID_WORDS for t in tokens) or any(
-        t.startswith(w) and len(t) - len(w) <= 3 for t in tokens for w in LONG_ID_WORDS)
+    tokens = _tokens(column)
+    return any(_is_id_word(t) for t in tokens)
 
 
 def _can_be_a_key(s: pd.Series) -> bool:
@@ -70,3 +79,82 @@ def key_candidates(df: pd.DataFrame) -> pd.DataFrame:
     found.sort(key=lambda f: f[0])                                        # stable: keeps column order inside
     return pd.DataFrame([{"column": c, "verdict": v, "rows": len(df), "distinct": d, "reason": r}
                          for _, c, v, d, r in found], columns=REPORT_COLUMNS)
+
+
+# ---------- relationships ----------
+REL_COLUMNS = ["from_table", "from_column", "to_table", "to_column", "cardinality", "matched_pct", "orphan_rows",
+               "orphan_examples", "reason"]
+
+
+def _stem(table: str) -> str:
+    """'customers' -> 'customer', 'musteriler' -> 'musteri': the thing one row of the table is."""
+    word = "".join(_tokens(table))
+    for suffix in ("lar", "ler", "es", "s"):
+        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+            return word[: -len(suffix)]
+    return word
+
+
+def _names_match(from_col: str, to_table: str, to_col: str) -> bool:
+    """Values alone are not enough: small whole numbers (1, 2, 3) overlap by chance. The names must agree too:
+    the same name ('customer_id' in both), or a generic key ('id', 'kod') whose table the other name points to
+    ('customer_id' -> customers.id)."""
+    f, t = _tokens(from_col), _tokens(to_col)
+    if f and f == t:
+        return True
+    if t and all(_is_id_word(x) for x in t) and looks_like_id(from_col):
+        stem = _stem(to_table)
+        return any(not _is_id_word(x) and len(x) >= 3 and (x == stem or x.startswith(stem) or stem.startswith(x))
+                   for x in f)
+    return False
+
+
+def _match_values(s: pd.Series) -> pd.Series | None:
+    """Values the way a Power BI relationship compares them: whole numbers as numbers, text ignoring case and
+    leading/trailing spaces. None when the column cannot hold keys."""
+    s = s.dropna()
+    if is_bool_dtype(s):
+        return None
+    if is_integer_dtype(s) or (is_float_dtype(s) and bool((s % 1 == 0).all())):
+        return s.astype("int64")
+    if is_object_dtype(s) or is_string_dtype(s):
+        return s.astype(str).str.strip().str.casefold()
+    return None
+
+
+def find_relationships(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """Suggested many-to-one links: a column of one table whose values are found in a key of another table.
+    Orphans are rows whose value is missing from the key table (like #N/A from XLOOKUP)."""
+    found, seen = [], set()
+    for to_table, to_df in tables.items():
+        keys = key_candidates(to_df)
+        for to_col in keys[keys["verdict"].isin([KEY, POSSIBLE])]["column"]:
+            to_values = _match_values(to_df[to_col])
+            if to_values is None:
+                continue
+            key_set = set(to_values)
+            for from_table, from_df in tables.items():
+                if from_table == to_table:
+                    continue
+                for from_col in from_df.columns:
+                    pair = frozenset({(from_table, from_col), (to_table, to_col)})
+                    if pair in seen or not _names_match(from_col, to_table, to_col):
+                        continue
+                    values = _match_values(from_df[from_col])
+                    if values is None or values.empty or (values.dtype == "int64") != (to_values.dtype == "int64"):
+                        continue
+                    distinct = set(values)
+                    matched = len(distinct & key_set) / len(distinct)
+                    if matched < config.RELATIONSHIP_MIN_MATCH:
+                        continue
+                    seen.add(pair)
+                    orphans = values[~values.isin(key_set)]
+                    examples = sorted(set(from_df[from_col].dropna()[~values.isin(key_set)].astype(str)))[:3]
+                    found.append({
+                        "from_table": from_table, "from_column": from_col, "to_table": to_table, "to_column": to_col,
+                        "cardinality": "one-to-one" if values.nunique() == len(values) else "many-to-one",
+                        "matched_pct": round(matched * 100, 1), "orphan_rows": len(orphans),
+                        "orphan_examples": ", ".join(examples),
+                        "reason": f"The names match and {matched:.0%} of the distinct {from_col} values are found in "
+                                  f"{to_table}.{to_col}."})
+    return pd.DataFrame(found, columns=REL_COLUMNS)

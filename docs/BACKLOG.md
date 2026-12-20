@@ -21,8 +21,6 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
-| BL-033 | P1 | In progress | A | Faz 4/1: anahtar adayları + Data Model sayfası | Boşsuz ve tekrarsız kolonlar; tam sayı değerli olmayan float, tarih ve TRUE/FALSE anahtar sayılmaz; adı ID'ye benzemeyen tekil kolon yalnızca "possible". |
-| BL-034 | P1 | Todo | A | Faz 4/2: ilişki tespiti + demo veri | Değer kapsama + ad benzerliği şartı (küçük tam sayı ID'ler tesadüfen örtüşmesin); orphan sayısı. Demo: customers/products/sales (IDEA-08). |
 | BL-035 | P1 | Todo | A | Faz 4/3: ilişki onayı, `meta.relationships` | Kullanıcı önerilen ilişkiyi onaylar/reddeder; kalıcı saklanır. |
 | BL-036 | P2 | Todo | A | Faz 4/4: star schema önerisi + Power BI ilişki dokümantasyonu | Fact/dimension önerisi; pakete ilişkiler (README/model.md). |
 | BL-026 | P2 | Idea | U | Power BI doğrulamasının kalanı | Sohbet döneminde kısmi doğrulama yapıldı (eski kodla, çalışan anketi): paket import edildi, Total Rows = 150 ve bir ortalama = 4.4899 SQL ile aynı, yenileme sonrası düzeltmeler göründü. Doğrulanmayan: NPS, top-box, Evet %, Date tablosu ilişkisi, MoM. Güncel kodla tekrar edilince README'deki "not verified" ifadesi güncellenir. |
@@ -77,3 +75,5 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-031 | 2026-12-16 | 19 basamaktan uzun tam sayı: yüklemede kolon metin olarak kalır ve uyarı çıkar (eskiden DuckDB'den yuvarlanmış ondalık dönüyordu); Power BI paketi bu durumda da üretilir. |
 | BL-022 | 2026-12-20 | Büyük tablo: ölçüldü, hesaplar 200 bin satırda <1 sn; yük tarayıcıya giden tablolardaydı. 500'den fazla kural ihlali kolon başına, 500'den fazla tekrar grubu tek seçimle karara bağlanır; önizleme tabloları en fazla 1.000 satır. |
 | BL-018 | 2026-12-21 | Faz 4 kararı verildi (D-14); iş BL-033…036 olarak bölündü. |
+| BL-033 | 2026-12-21 | Data Model sayfası, anahtar adayları; Power BI gibi büyük/küçük harfe duyarsız tekillik. (PR #15) |
+| BL-034 | 2026-12-21 | İlişki tespiti (ad uyumu + %80 değer kapsama, orphan sayısı ve örnekleri) ve tek tıkla demo veri (IDEA-08'in veri kısmı). |
