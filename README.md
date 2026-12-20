@@ -110,7 +110,8 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 - SQL results are capped at 1,000 rows (only those rows are fetched) and a query is stopped after 30 seconds.
 - Built for single-user local use: one app window at a time can open the database file.
 - Data modeling: key candidates are single columns only (no two-column keys) and are chosen partly from the
-  column name, so a unique `Telefon No` can look like a key. Relationships need matching names, so `cust` to
+  column name, so a unique `Telefon No` can look like a key. Relationships need matching names: a generic
+  `id` key needs a name that points to its table (`customer_id`, also from `dim_customer`), so `client_ref` to
   `customers.id` is missed; confirming relationships and a star schema are not built yet (see Roadmap).
 - Power BI: the package is imported by hand and the generated DAX is not verified inside Power BI.
 - Sales measures are chosen from column names, so a column with an unusual name is missed, and an amount column

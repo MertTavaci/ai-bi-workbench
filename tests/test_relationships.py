@@ -54,3 +54,25 @@ def test_text_matches_ignoring_case_and_spaces_like_power_bi():
 
 def test_fewer_than_two_tables_gives_an_empty_report():
     assert dm.find_relationships({"a": pd.DataFrame({"id": [1, 2]})}).empty
+
+
+def test_same_generic_id_name_in_two_tables_is_not_a_relationship():
+    orders = pd.DataFrame({"id": [1, 2, 3, 4]})
+    customers = pd.DataFrame({"id": [1, 2, 3, 4, 5]})
+    assert rels({"orders": orders, "customers": customers}) == {}
+    products = pd.DataFrame({"id": [1, 2, 3], "unit_price": [10.0, 20.0, 30.0], "product_name": ["a", "b", "c"]})
+    sales = pd.DataFrame({"id": [1, 2, 3, 4], "product_id": [1, 1, 2, 3]})
+    copy = products.rename(columns={"id": "pid"})
+    assert set(rels({"products": products, "sales": sales, "products_2": copy})) == {
+        ("sales", "product_id", "products", "id")}
+
+
+def test_turkish_and_power_bi_style_table_names():
+    musteriler = pd.DataFrame({"no": [1, 2, 3], "Kod": ["A", "B", "C"]})
+    satislar = pd.DataFrame({"musteri_no": [1, 2, 2, 3], "Müşteri Kodu": ["A", "A", "B", "C"]})
+    r = rels({"musteriler": musteriler, "satislar": satislar})
+    assert ("satislar", "musteri_no", "musteriler", "no") in r and ("satislar", "Müşteri Kodu", "musteriler", "Kod") in r
+    dim = pd.DataFrame({"id": [1, 2, 3]})
+    fact = pd.DataFrame({"customer_id": [1, 2, 3, 3]})
+    assert ("fact_sales", "customer_id", "dim_customer", "id") in rels({"dim_customer": dim, "fact_sales": fact})
+    assert rels({"a": pd.DataFrame({"id": [1, 2, 3]}), "s": pd.DataFrame({"age_no": [1, 2, 3, 3]})}) == {}

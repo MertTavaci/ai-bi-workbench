@@ -6,7 +6,11 @@ from modules.database_manager import DatabaseManager
 
 
 def _load_demo(db: DatabaseManager) -> None:
-    names = [db.load_dataframe(df, name, "demo_data (built in)") for name, df in demo_data.build_demo().items()]
+    demo = demo_data.build_demo()
+    if set(demo) <= set(db.list_datasets()["table_name"]):        # a second click would add customers_2 etc.
+        st.session_state["model_flash"] = "The demo tables are already loaded."
+        return
+    names = [db.load_dataframe(df, name, "demo_data (built in)") for name, df in demo.items()]
     st.session_state["model_flash"] = f"Demo tables loaded: {', '.join(names)}."
 
 
@@ -50,5 +54,5 @@ def render(db: DatabaseManager) -> None:
                "that is missing from to_table, like #N/A from XLOOKUP; Power BI shows them under a blank item.")
     st.dataframe(rels, width="stretch", hide_index=True)
     if (rels["orphan_rows"] > 0).any():
-        st.warning("Some relationships have orphan rows. Check whether the missing customers or products should be "
-                   "added to their list, or whether the codes are typos.")
+        st.warning("Some relationships have orphan rows. Check whether the missing values should be added to the "
+                   "table they point to, or whether they are typos.")
