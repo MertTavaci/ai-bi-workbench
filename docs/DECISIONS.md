@@ -18,7 +18,6 @@ Her kayıt kısa: bağlam, karar, sonuç. Bir kararı değiştirmek için eskisi
 | D-11 | 2026-12-14 | Her görev sonunda `mentor` ajanı junior analist seviyesinde öğrenme notu yazar (`docs/learning/`) | Kullanıcı yapılan her işi anlayarak ilerlesin; notlar portfolyo/mülakat hazırlığına da kaynak. |
 | D-12 | 2026-12-14 | Bağımlılıklar `requirements.txt`'de tam sürümle (`==`) sabit; Python ≥3.12, CI 3.14; `plotly` kaldırıldı | Q-03'ün cevabı. Tek dosya, lock aracı yok (en basit çözüm); kullanılmayan bağımlılık tutulmaz. |
 | D-13 | 2026-12-14 | AI'a kategori değerleri gönderme kutusu varsayılan **kapalı** | Q-02'nin cevabı. R11: dışarı giden veri için açık izin; küçük tablolarda bu değerler gerçek kişisel veri olabilir. |
+| D-14 | 2026-12-21 | Faz 4 (data modeling) yapılıyor; sıfırdan, dört küçük adımda: anahtar adayları (BL-033), ilişki tespiti + demo veri (BL-034), ilişki onayı ve `meta` altında saklama (BL-035), star schema önerisi + Power BI paketine ilişki dokümantasyonu (BL-036) | Q-01'in cevabı. Kullanıcı küçük işler bittikten sonra başlatmayı seçti; portfolyoda modelleme junior analist mülakatlarının temel konusu. |
 
 ## Açık sorular (karar bekliyor)
-- Q-01: Roadmap sırası — Phase 4 (data modeling) atlandı, Phase 5 yapıldı. Phase 4 yapılacak mı, kapsamı ne? (BL-018)
-  Not (2026-12-15): Sohbette yazılan Faz 4 kodu projeye hiç girmedi; karar verilirse sıfırdan yazılır (ayrıntı BL-018).

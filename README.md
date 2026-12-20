@@ -5,7 +5,7 @@ to practise Python, SQL, ETL, data quality and BI engineering.
 Built by an analyst learning to build analytical tools, with every feature checked against real data.
 
 **Status:** data preparation, SQL Workbench, AI-assisted SQL, DAX generation and a Power BI export package
-are implemented. Data modeling (keys, relationships, star schema) is not built yet (see Roadmap).
+are implemented. Data modeling is in progress: key candidates are done; relationships and star schema are next.
 
 ## What it does today
 
@@ -24,6 +24,12 @@ are implemented. Data modeling (keys, relationships, star schema) is not built y
 - The original upload is never modified; cleaning creates a separate cleaned copy
 - For each issue the user chooses: keep flagged, set blank, replace with a value, or drop the row
 - Every change is written to a transformation log and can be replayed from the original
+
+**Data Model**
+- Key candidates per table: columns with no blanks and no repeats; an ID-like name (`customer_id`, `Müşteri No`,
+  `Kod`) makes a likely key, other unique columns are shown as possible keys. Decimal, date-typed and TRUE/FALSE
+  columns are never suggested. Text that is unique only by case or spaces (`a`, `A `) is flagged, because Power BI
+  matches those as one value.
 
 **SQL Workbench**
 - SQL editor over the loaded data with results, execution time, readable errors, history and saved queries
@@ -96,7 +102,9 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
   the preview tables show at most 1,000 rows.
 - SQL results are capped at 1,000 rows (only those rows are fetched) and a query is stopped after 30 seconds.
 - Built for single-user local use: one app window at a time can open the database file.
-- Data modeling (key and relationship detection, star schema) is not built yet (see Roadmap).
+- Data modeling: key candidates are single columns only (no two-column keys) and are chosen partly from the
+  column name, so a unique `Telefon No` can look like a key; relationship detection and star
+  schema are not built yet (see Roadmap).
 - Power BI: the package is imported by hand and the generated DAX is not verified inside Power BI.
 - Sales measures are chosen from column names, so a column with an unusual name is missed, and an amount column
   that stays text (a CSV column with even one non-number in it, or an Excel cell stored as text) gets no total.
@@ -110,7 +118,7 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 1. Data preparation: upload, profiling, validity rules, reviewed cleaning (done)
 2. SQL Workbench with read-only validation (done)
 3. Claude API: schema-aware text-to-SQL with validation and user approval before execution (done)
-4. Data modeling: key and relationship detection, star schema recommendations
+4. Data modeling: key candidates (done); relationship detection, star schema recommendations (in progress)
 5. Power BI: DAX measure generator, CSV/Parquet/Power Query export package (done)
 6. Hardening, documentation, demo dataset and video
 
