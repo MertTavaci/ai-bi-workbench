@@ -27,7 +27,7 @@ def _page(page_name: str, with_data: bool) -> None:
 
     from modules.data_ingestion import ingest_file
     from modules.database_manager import DatabaseManager
-    from ui import data_explorer, overview, powerbi, sql_workbench
+    from ui import data_explorer, data_model, overview, powerbi, sql_workbench
 
     if "db" not in st.session_state:
         db = DatabaseManager(":memory:")
@@ -38,11 +38,12 @@ def _page(page_name: str, with_data: bool) -> None:
                 name = db.load_dataframe(t.df, t.table_name, t.source_file, t.sheet_name)
                 db.save_rules(name, {"Memnuniyet (1-5)": {"type": "range", "min": 1, "max": 5}})
         st.session_state["db"] = db
-    pages = {"overview": overview, "data_explorer": data_explorer, "sql_workbench": sql_workbench, "powerbi": powerbi}
+    pages = {"overview": overview, "data_explorer": data_explorer, "data_model": data_model,
+             "sql_workbench": sql_workbench, "powerbi": powerbi}
     pages[page_name].render(st.session_state["db"])
 
 
-PAGES = ["overview", "data_explorer", "sql_workbench", "powerbi"]
+PAGES = ["overview", "data_explorer", "data_model", "sql_workbench", "powerbi"]
 
 
 @pytest.mark.parametrize("with_data", [False, True], ids=["empty", "survey"])
