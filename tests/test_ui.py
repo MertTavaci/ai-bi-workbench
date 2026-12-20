@@ -144,3 +144,44 @@ def test_true_false_replacement_must_follow_the_allowed_rule():
     rule = {"type": "allowed", "values": ["Evet"]}
     assert _check_true_false("evet", rule) == (None, "True")
     assert _check_true_false("Hayır", rule)[0] == "must be one of: Evet"
+
+
+def _big_page(n: int) -> None:
+    import numpy as np
+    import pandas as pd
+    import streamlit as st
+
+    from modules.database_manager import DatabaseManager
+    from ui import data_explorer
+    if "db" not in st.session_state:
+        df = pd.DataFrame({"id": np.arange(n), "score": np.arange(n) % 11, "city": ["Antalya"] * n})
+        db = DatabaseManager(":memory:")
+        t = db.load_dataframe(pd.concat([df, df.head(2000)], ignore_index=True), "t", "t.csv")   # 2000 repeats
+        db.save_rules(t, {"score": {"type": "range", "min": 0, "max": 5}})
+        st.session_state["db"] = db
+    data_explorer.render(st.session_state["db"])
+
+
+def test_many_rule_violations_are_decided_per_column_and_no_table_is_huge():
+    import config
+    at = AppTest.from_function(_big_page, args=(20_000,), default_timeout=120).run()
+    assert not at.exception
+    assert max(len(d.value) for d in at.dataframe) <= config.PREVIEW_MAX_ROWS
+    assert any(len(d.value) == 1 and "violations" in d.value.columns for d in at.dataframe)   # one row: score
+    at.checkbox(key="onlybad_t").check().run()
+    assert not at.exception and max(len(d.value) for d in at.dataframe) <= config.PREVIEW_MAX_ROWS
+
+
+def test_bulk_rule_decision_becomes_one_operation_per_flagged_cell():
+    import pandas as pd
+
+    from ui.data_explorer import _rule_ops
+    report = pd.DataFrame({"excel_row": [2, 5, 9], "column": ["s", "s", "s"], "value": [7, 8, 9],
+                           "rule_broken": ["outside 0 to 5"] * 3})
+    decisions = [{"rows": list(report["excel_row"]), "column": "s", "action": "Replace with value", "new_value": "5",
+                  "label": "s"}]
+    rules = {"s": {"type": "range", "min": 0, "max": 5}}
+    ops, errors = _rule_ops(decisions, {"s": pd.Series([1]).dtype}, rules)
+    assert not errors and [o["row"] for o in ops] == [2, 5, 9] and {o["value"] for o in ops} == {"5"}
+    decisions[0]["new_value"] = "7"
+    assert _rule_ops(decisions, {"s": pd.Series([1]).dtype}, rules)[1] == ["s: must be between 0 and 5"]
