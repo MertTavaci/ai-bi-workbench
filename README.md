@@ -91,6 +91,9 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 - Warnings about values changed while loading appear only at upload time.
 - Rules cover number ranges and allowed lists; there are no rules that compare columns.
 - Duplicate detection finds fully identical rows only.
+- Big tables: with more than 500 rule violations the choice is made per column (it applies to every flagged
+  value in that column), with more than 500 groups of repeated rows one choice applies to all groups, and
+  the preview tables show at most 1,000 rows.
 - SQL results are capped at 1,000 rows (only those rows are fetched) and a query is stopped after 30 seconds.
 - Built for single-user local use: one app window at a time can open the database file.
 - Data modeling (key and relationship detection, star schema) is not built yet (see Roadmap).

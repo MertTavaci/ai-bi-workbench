@@ -235,15 +235,23 @@ class DatabaseManager:
                 self._con.unregister("_cleaned")
             self._con.execute(f"DELETE FROM {config.META_SCHEMA}.transformations WHERE table_name = ?", [table_name])
             log = log.reindex(columns=["action", "column_name", "excel_row", "old_value", "new_value", "rows_affected"])
-            for r in log.to_dict("records"):
+            rows = pd.DataFrame({        # one INSERT for the whole log: row by row took seconds for 10,000 decisions
+                "table_name": table_name,
+                "action": [_blank_to_none(v) for v in log["action"]],
+                "column_name": list(log["column_name"]),
+                "excel_row": pd.array([None if _blank_to_none(v) is None else int(v) for v in log["excel_row"]],
+                                      dtype="Int64"),
+                "old_value": pd.array([_blank_to_none(v) for v in log["old_value"]], dtype="object"),
+                "new_value": pd.array([_blank_to_none(v) for v in log["new_value"]], dtype="object"),
+                "rows_affected": [int(v) for v in log["rows_affected"]]}, index=range(len(log)))
+            self._con.register("_log", rows)
+            try:
                 self._con.execute(
                     f"INSERT INTO {config.META_SCHEMA}.transformations "
                     "(table_name, action, column_name, excel_row, old_value, new_value, rows_affected) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    [table_name, _blank_to_none(r["action"]), r["column_name"],
-                     None if _blank_to_none(r["excel_row"]) is None else int(r["excel_row"]),
-                     _blank_to_none(r["old_value"]), _blank_to_none(r["new_value"]), int(r["rows_affected"])],
-                )
+                    "SELECT table_name, action, column_name, excel_row, old_value, new_value, rows_affected FROM _log")
+            finally:
+                self._con.unregister("_log")
 
     def get_cleaned(self, table_name: str) -> pd.DataFrame:
         if not self.has_cleaned(table_name):
