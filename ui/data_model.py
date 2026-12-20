@@ -1,26 +1,54 @@
 import streamlit as st
 
 from modules import data_modeling as dm
+from modules import demo_data
 from modules.database_manager import DatabaseManager
+
+
+def _load_demo(db: DatabaseManager) -> None:
+    names = [db.load_dataframe(df, name, "demo_data (built in)") for name, df in demo_data.build_demo().items()]
+    st.session_state["model_flash"] = f"Demo tables loaded: {', '.join(names)}."
 
 
 def render(db: DatabaseManager) -> None:
     st.header("Data Model")
-    st.caption("Step 1 of the model: which column identifies each row of a table (its key). A key has no blanks "
-               "and no repeats, like a customer number. These are suggestions to check; nothing is changed. "
-               "Relationships between tables come next.")
+    st.caption("Which column identifies each row of a table (its key), and which columns point from one table to "
+               "a key of another (relationships). These are suggestions to check; nothing is changed.")
+    st.button("Load demo data (customers, products, sales)", on_click=_load_demo, args=(db,),
+              help="Three small tables with problems put in on purpose, to try every page.")
+    flash = st.session_state.pop("model_flash", None)
+    if flash:
+        st.success(flash)
     datasets = db.list_datasets()
     if datasets.empty:
-        st.info("Upload a file on the Data Explorer page to start.")
+        st.info("Upload a file on the Data Explorer page, or load the demo data, to start.")
         return
+
+    tables = {}
+    st.subheader("Keys")
     for table in datasets["table_name"]:
         cleaned = db.has_cleaned(table)
-        df = db.get_cleaned(table) if cleaned else db.get_table(table)
-        st.subheader(table)
-        st.caption(f"{'Cleaned copy' if cleaned else 'Original'}: {len(df):,} rows, {len(df.columns)} columns.")
+        df = tables[table] = db.get_cleaned(table) if cleaned else db.get_table(table)
+        st.markdown(f"**{table}** · {'cleaned copy' if cleaned else 'original'}: "
+                    f"{len(df):,} rows, {len(df.columns)} columns")
         keys = dm.key_candidates(df)
         if keys.empty:
-            st.info("No single column identifies every row (each one has a blank or a repeat). This is normal for "
-                    "a table of events such as survey answers or sales lines; a key may also need two columns.")
+            st.caption("No single column identifies every row (each one has a blank or a repeat). This is normal "
+                       "for a table of events such as survey answers or sales lines; a key may also need two columns.")
         else:
             st.dataframe(keys, width="stretch", hide_index=True)
+
+    st.subheader("Relationships")
+    if len(tables) < 2:
+        st.info("Relationships connect two tables: upload or load at least two.")
+        return
+    rels = dm.find_relationships(tables)
+    if rels.empty:
+        st.info("No column was found whose name and values point to a key of another table.")
+        return
+    st.caption("Each row reads: many rows of from_table point to one row of to_table. Orphan rows have a value "
+               "that is missing from to_table, like #N/A from XLOOKUP; Power BI shows them under a blank item.")
+    st.dataframe(rels, width="stretch", hide_index=True)
+    if (rels["orphan_rows"] > 0).any():
+        st.warning("Some relationships have orphan rows. Check whether the missing customers or products should be "
+                   "added to their list, or whether the codes are typos.")

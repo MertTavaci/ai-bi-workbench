@@ -14,7 +14,9 @@ modules/               Mantık (Streamlit yok, unit-test'li)
   sql_validator        SQLGlot ile tek, salt-okunur SELECT kontrolü; bilinen tablolar
   sql_engine           view yenile -> doğrula -> çalıştır -> logla
   ai_assistant         şema özeti + Claude ile text-to-SQL (opsiyonel; anahtar yoksa devre dışı)
-  data_modeling        anahtar adayları (Power BI gibi büyük/küçük harfe duyarsız tekillik); ilişkiler BL-034
+  data_modeling        anahtar adayları ve tablolar arası ilişkiler (ad + değer kapsama, Power BI gibi
+                       büyük/küçük harfe duyarsız); orphan sayısı
+  demo_data            customers / products / sales demo modeli, kasıtlı sorunlarla (sabit seed)
   dax_generator        veri şeklinden DAX ölçüleri (ID, ölçek, evet/hayır, tarih)
   powerbi_export       zip paketi: CSV, Parquet, Power Query (M), DAX, veri sözlüğü, temizlik logu
 config.py              tüm ayarlar (R7)
