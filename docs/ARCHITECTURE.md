@@ -4,7 +4,7 @@
 
 ```
 app.py                 Streamlit giriş noktası, sayfa yönlendirme, tek paylaşılan DatabaseManager (@st.cache_resource)
-ui/                    İnce sayfalar: overview, data_explorer, sql_workbench, powerbi
+ui/                    İnce sayfalar: overview, data_explorer, data_model, sql_workbench, powerbi
 modules/               Mantık (Streamlit yok, unit-test'li)
   data_ingestion       bytes -> DataFrame; kodlama/ayırıcı tespiti, kolon adları, sessiz dönüşüm uyarıları
   data_profiling       özet, kolon profili, IQR aykırı değer, metin varyantları
@@ -14,6 +14,7 @@ modules/               Mantık (Streamlit yok, unit-test'li)
   sql_validator        SQLGlot ile tek, salt-okunur SELECT kontrolü; bilinen tablolar
   sql_engine           view yenile -> doğrula -> çalıştır -> logla
   ai_assistant         şema özeti + Claude ile text-to-SQL (opsiyonel; anahtar yoksa devre dışı)
+  data_modeling        anahtar adayları (Power BI gibi büyük/küçük harfe duyarsız tekillik); ilişkiler BL-034
   dax_generator        veri şeklinden DAX ölçüleri (ID, ölçek, evet/hayır, tarih)
   powerbi_export       zip paketi: CSV, Parquet, Power Query (M), DAX, veri sözlüğü, temizlik logu
 config.py              tüm ayarlar (R7)
