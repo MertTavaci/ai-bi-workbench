@@ -38,3 +38,16 @@ def test_report_has_counts_and_puts_likely_keys_first():
     r = dm.key_candidates(df)
     assert list(r["column"]) == ["id", "email"] and list(r.columns) == ["column", "verdict", "rows", "distinct", "reason"]
     assert dm.key_candidates(pd.DataFrame()).empty
+
+
+def test_text_that_repeats_ignoring_case_and_spaces_is_flagged_not_a_key():
+    r = dm.key_candidates(pd.DataFrame({"code": ["a", "A ", "b"], "id": [1, 2, 3]}))
+    row = r[r["column"] == "code"].iloc[0]
+    assert row["verdict"] == dm.NOT_IN_POWER_BI and row["distinct"] == 2 and "Text check" in row["reason"]
+    assert list(r["column"]) == ["id", "code"]
+    accents = dm.key_candidates(pd.DataFrame({"kod": ["Şile", "Sile"]}))           # Power BI tells accents apart
+    assert accents["verdict"].tolist() == [dm.KEY]
+
+
+def test_all_caps_joined_id_names():
+    assert dm.looks_like_id("ORDERID") and dm.looks_like_id("CUSTOMERID") and not dm.looks_like_id("VALID")
