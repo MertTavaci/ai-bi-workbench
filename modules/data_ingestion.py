@@ -235,6 +235,39 @@ def _read_csv(data: bytes) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     return parsed, raw, notes
 
 
+WHOLE_NUMBER = re.compile(r"[+-]?\d+", re.ASCII)
+
+
+def _is_blank(v) -> bool:
+    return (isinstance(v, str) and not v.strip()) or (not isinstance(v, str) and pd.isna(v))
+
+
+def huge_whole_number_columns(df: pd.DataFrame, raw: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    """A whole-number column with a value outside the int64 range would come back from DuckDB as a rounded
+    float. Keep such a column as text, digit for digit, and say so. Returns (df, warnings)."""
+    warnings = []
+    for col in df.columns:
+        if col not in raw.columns:
+            continue
+        numbers = []
+        for v in raw[col]:
+            if _is_blank(v):
+                continue
+            if isinstance(v, int) and not isinstance(v, bool):
+                numbers.append(v)
+            elif isinstance(v, str) and WHOLE_NUMBER.fullmatch(v.strip()):
+                numbers.append(int(v.strip()))
+            else:
+                break
+        else:
+            if numbers and any(not -2**63 <= n < 2**63 for n in numbers):
+                df[col] = pd.Series([pd.NA if _is_blank(v) else str(v).strip() for v in raw[col]],
+                                    index=df.index, dtype="object")
+                warnings.append(f"'{col}': a whole number is too large for a number column (more than 19 digits), "
+                                "so the column is kept as text to keep every digit.")
+    return df, warnings
+
+
 def excel_nullable_types(df: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
     """A blank cell makes pandas store an Excel column of whole numbers as 1.0, NaN, 3.0, and TRUE/FALSE as 1.0/0.0.
     The raw read keeps each cell's own type, so decide from it: only whole-number cells -> nullable Int64, only
@@ -303,6 +336,8 @@ def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:
         warnings = blank_warnings + silent_change_warnings(df, raw, check_converted)  # BEFORE renaming columns
         if check_converted:                       # Excel
             df = excel_nullable_types(df, raw)
+        df, huge_warnings = huge_whole_number_columns(df, raw)
+        warnings += huge_warnings
         if ext == ".csv":
             df, comma_notes, comma_warnings = decimal_comma_columns(df)
             df, dot_notes, dot_warnings = thousands_dot_columns(df, raw, turkish=bool(comma_notes))

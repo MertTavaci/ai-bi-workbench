@@ -66,3 +66,11 @@ def test_only_chosen_measures_go_into_the_dax_file():
     z = open_zip(pb.build_export_package(df, "t", RULES, None, [m for m in all_ms if m.name == "Total Rows"]))
     dax = z.read("measures.dax").decode("utf-8")
     assert "Total Rows" in dax and "NPS" not in dax
+
+
+def test_number_too_large_for_parquet_still_gives_the_package():
+    df = pd.DataFrame({"id": [2**70, 1]})                       # beyond int64: Parquet cannot store it
+    z = zipfile.ZipFile(io.BytesIO(pb.build_export_package(df, "t", None, None, [])))
+    assert "t.csv" in z.namelist() and "t.parquet" not in z.namelist()
+    assert "1180591620717411303424" in z.read("t.csv").decode("utf-8-sig")
+    assert "does not fit" in z.read("README.md").decode()
