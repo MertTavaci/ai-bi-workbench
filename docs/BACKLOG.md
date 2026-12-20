@@ -21,7 +21,6 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
-| BL-022 | P2 | Idea | A | Büyük tablolarda Data Explorer performansı | Profil her rerun'da yeniden hesaplanıyor; Power BI paketi sayfa ilk açıldığında üretiliyor (indirmede değil). Kesilen SQL sonucunun akışı sonraki sorguya kadar açık kalıyor (gözlenen sorun yok). |
 | BL-018 | P2 | Idea | R | Phase 4 kararı | Data modeling yapılacak mı? Kapsam: anahtar adayları, ilişki tespiti, star schema. Q-01. Normal sohbette bir `data_modeling` modülü, `ui/data_model.py`, 8 test ve demo veri üreticisi yazıldı ama zip hiç uygulanmadı (2026-12-15'te diskte yok). Yapılırsa sıfırdan, şu bilinen tuzaklarla: tam sayı değerli olmayan float kolon anahtar sanılmasın; küçük tam sayı ID'ler tesadüfen örtüşüp sahte ilişki üretmesin (ad benzerliği şartı). Eksik kalanlar: kullanıcının ilişkiyi onaylaması ve `meta` altında saklanması, Power BI paketine ilişki dokümantasyonu. |
 | BL-026 | P2 | Idea | U | Power BI doğrulamasının kalanı | Sohbet döneminde kısmi doğrulama yapıldı (eski kodla, çalışan anketi): paket import edildi, Total Rows = 150 ve bir ortalama = 4.4899 SQL ile aynı, yenileme sonrası düzeltmeler göründü. Doğrulanmayan: NPS, top-box, Evet %, Date tablosu ilişkisi, MoM. Güncel kodla tekrar edilince README'deki "not verified" ifadesi güncellenir. |
 | BL-027 | P2 | Idea | U | Gerçek API ile AI doğrulaması | Gerçek anahtarla bir soru, prompt gösterimi ve en az bir hata mesajı (ör. geçersiz anahtar). API, Claude Pro'dan ayrı faturalanır. |
@@ -73,3 +72,4 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-024 | 2026-12-16 | TRUE/FALSE kolonunda boşluk doldurma: TRUE/FALSE, Evet/Hayır, Yes/No, 1/0 kabul edilir; kolon boolean kalır. |
 | BL-032 | 2026-12-16 | TRUE/FALSE kolonunda allowed values: liste (Evet/Hayır, True/False, 1/0) TRUE/FALSE'a çevrilip karşılaştırılır; değiştirme/doldurma değeri de kurala uymalı. |
 | BL-031 | 2026-12-16 | 19 basamaktan uzun tam sayı: yüklemede kolon metin olarak kalır ve uyarı çıkar (eskiden DuckDB'den yuvarlanmış ondalık dönüyordu); Power BI paketi bu durumda da üretilir. |
+| BL-022 | 2026-12-20 | Büyük tablo: ölçüldü, hesaplar 200 bin satırda <1 sn; yük tarayıcıya giden tablolardaydı. 500'den fazla kural ihlali kolon başına, 500'den fazla tekrar grubu tek seçimle karara bağlanır; önizleme tabloları en fazla 1.000 satır. |

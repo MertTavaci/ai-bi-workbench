@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+import config
 from modules import data_cleaning as clean
 from modules import data_profiling as prof
 from modules.data_ingestion import IngestionError, ingest_file
@@ -125,6 +126,9 @@ def _inspect_section(db: DatabaseManager) -> None:
             st.warning(f"{s['duplicate_rows']:,} rows repeat an earlier row. Nothing is deleted "
                        "unless you choose it below and press Apply.")
             dups = prof.find_duplicate_rows(df)
+            if len(dups) > config.PREVIEW_MAX_ROWS:
+                st.caption(f"Showing the first {config.PREVIEW_MAX_ROWS:,} of {len(dups):,} repeated rows.")
+                dups = dups.head(config.PREVIEW_MAX_ROWS)
             if view == "Original":                      # show Excel row numbers, like the other tabs
                 dups.index = dups.index + 2
                 dups.index.name = "excel_row"
@@ -230,15 +234,22 @@ def _duplicates_section(db: DatabaseManager, table: str, view: str, df: pd.DataF
                "cannot be two different people. When the row includes an ID (as respondent numbers do), repeats "
                "are very likely double submissions.")
     dropped = {o["row"] for o in _existing_ops(db, table) if o["op"] in clean.DUP_ACTIONS}
-    rows = [{"excel_rows": ", ".join(map(str, g["rows"])), "copies": len(g["rows"]), "example": g["preview"],
-             "action": KEEP_FIRST if any(r in dropped for r in g["rows"][1:]) else KEEP_ALL} for g in groups]
+    all_at_once = len(groups) > config.RULES_EDITOR_MAX_ROWS
+    if all_at_once:                     # too many groups to decide one by one: one choice for all of them
+        st.info(f"{len(groups):,} groups are too many to decide one by one, so the choice below applies to all.")
+        rows = [{"groups": len(groups), "copies": sum(len(g["rows"]) for g in groups),
+                 "action": KEEP_FIRST if dropped else KEEP_ALL}]
+    else:
+        rows = [{"excel_rows": ", ".join(map(str, g["rows"])), "copies": len(g["rows"]), "example": g["preview"],
+                 "action": KEEP_FIRST if any(r in dropped for r in g["rows"][1:]) else KEEP_ALL} for g in groups]
     edited = st.data_editor(
-        pd.DataFrame(rows), hide_index=True, width="stretch", key=f"dups_editor_{table}",
-        disabled=["excel_rows", "copies", "example"],
+        pd.DataFrame(rows), hide_index=True, width="stretch", key=f"dups_editor_{table}_{all_at_once}",
+        disabled=["groups", "copies"] if all_at_once else ["excel_rows", "copies", "example"],
         column_config={"action": st.column_config.SelectboxColumn("action", options=list(DUP_LABELS), required=True)})
     if st.button("Apply decisions", key=f"apply_dups_{table}"):
         ops = []
-        for g, r in zip(groups, edited.to_dict("records")):
+        choices = edited.to_dict("records")
+        for g, r in zip(groups, choices * len(groups) if all_at_once else choices):
             if DUP_LABELS[r["action"]]:
                 ops += [{"op": "dup_drop", "row": row, "column": "(all columns)"} for row in g["rows"][1:]]
         if not ops and not dropped:
@@ -265,7 +276,10 @@ def _preview(df: pd.DataFrame, view: str, report: pd.DataFrame, table: str) -> N
     c1, c2 = st.columns([1, 2], vertical_alignment="bottom")
     only_bad = bool(bad) and c2.checkbox("Show only rows that break a rule", key=f"onlybad_{table}")
     if only_bad:
-        shown = shown.loc[sorted({row for row, _ in bad})]
+        bad_rows = sorted({row for row, _ in bad})
+        shown = shown.loc[bad_rows[:config.PREVIEW_MAX_ROWS]]
+        if len(bad_rows) > config.PREVIEW_MAX_ROWS:
+            st.caption(f"Showing the first {config.PREVIEW_MAX_ROWS:,} of {len(bad_rows):,} rows that break a rule.")
     else:
         last = len(df) - 1 + offset
         first = c1.number_input("First row to show", min_value=offset, max_value=max(offset, last),
@@ -357,36 +371,42 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
                "For 'Replace with value', also type the value in the last column.")
     label_of = {v: k for k, v in RULE_LABELS.items() if v}
     current = {(o["row"], o["column"]): o for o in _existing_ops(db, table) if o["op"] in clean.RULE_ACTIONS}
+    per_column = len(report) > config.RULES_EDITOR_MAX_ROWS
     rows = []
-    for r in report.itertuples(index=False):
-        cur = current.get((int(r.excel_row), r.column))
-        rows.append({"excel_row": int(r.excel_row), "column": r.column, "value": str(r.value),
-                     "problem": r.rule_broken,
-                     "action": label_of.get(cur["op"], "Keep flagged") if cur else "Keep flagged",
-                     "new_value": (cur.get("value") or "") if cur else ""})
+    if per_column:
+        st.info(f"{len(report):,} violations are too many to decide one by one, so each choice below applies to "
+                "every flagged value in that column.")
+        for col, part in report.groupby("column", sort=False):
+            decided = [current[(int(r), col)] for r in part["excel_row"] if (int(r), col) in current]
+            cur = decided[0] if decided and len(decided) == len(part) and all(
+                (d["op"], d.get("value")) == (decided[0]["op"], decided[0].get("value")) for d in decided) else None
+            if decided and cur is None:
+                st.caption(f"'{col}' has row-by-row decisions from before; Apply replaces them with the choice here.")
+            rows.append({"column": col, "violations": len(part), "problem": ", ".join(part["rule_broken"].unique()),
+                         "action": label_of.get(cur["op"], "Keep flagged") if cur else "Keep flagged",
+                         "new_value": (cur.get("value") or "") if cur else ""})
+        disabled = ["column", "violations", "problem"]
+    else:
+        for r in report.itertuples(index=False):
+            cur = current.get((int(r.excel_row), r.column))
+            rows.append({"excel_row": int(r.excel_row), "column": r.column, "value": str(r.value),
+                         "problem": r.rule_broken,
+                         "action": label_of.get(cur["op"], "Keep flagged") if cur else "Keep flagged",
+                         "new_value": (cur.get("value") or "") if cur else ""})
+        disabled = ["excel_row", "column", "value", "problem"]
     edited = st.data_editor(
-        pd.DataFrame(rows), hide_index=True, width="stretch", key=f"rules_editor_{table}",
-        disabled=["excel_row", "column", "value", "problem"],
+        pd.DataFrame(rows), hide_index=True, width="stretch", key=f"rules_editor_{table}_{per_column}",
+        disabled=disabled,
         column_config={"action": st.column_config.SelectboxColumn("action", options=list(RULE_LABELS), required=True),
                        "new_value": st.column_config.TextColumn("new value (only for 'Replace')")})
     if st.button("Apply decisions", key=f"apply_rules_{table}"):
-        ops, errors = [], []
-        types = db.get_table(table).dtypes
-        for r in edited.to_dict("records"):
-            code = RULE_LABELS[r["action"]]
-            if code is None:
-                continue
-            op = {"op": code, "row": int(r["excel_row"]), "column": r["column"]}
-            if code == "rule_replace":
-                if pd.api.types.is_bool_dtype(types[r["column"]]):
-                    err, value = _check_true_false(r["new_value"], rules.get(r["column"]))
-                else:
-                    err, value = _check_replacement(r["column"], r["new_value"], rules)
-                if err:
-                    errors.append(f"Row {r['excel_row']} ({r['column']}): {err}")
-                    continue
-                op["value"] = value
-            ops.append(op)
+        if per_column:
+            flagged = {c: [int(v) for v in part["excel_row"]] for c, part in report.groupby("column", sort=False)}
+            decisions = [{**r, "rows": flagged[r["column"]], "label": r["column"]} for r in edited.to_dict("records")]
+        else:
+            decisions = [{**r, "rows": [int(r["excel_row"])], "label": f"Row {r['excel_row']} ({r['column']})"}
+                         for r in edited.to_dict("records")]
+        ops, errors = _rule_ops(decisions, db.get_table(table).dtypes, rules)
         if errors:
             for e in errors:
                 st.error(e)
@@ -397,6 +417,31 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
             _rebuild(db, table, clean.RULE_ACTIONS, ops)
             st.session_state["flash"] = "Decisions applied to the cleaned copy. Switch Version to Cleaned to see it."
             st.rerun()
+
+
+def _rule_ops(decisions: list[dict], types, rules: dict) -> tuple[list[dict], list[str]]:
+    """Each decision covers one flagged cell or every flagged cell of a column ('rows'). The replacement value is
+    checked once per decision. Returns (operations, error messages)."""
+    ops, errors = [], []
+    for d in decisions:
+        code = RULE_LABELS[d["action"]]
+        if code is None:
+            continue
+        value = None
+        if code == "rule_replace":
+            if pd.api.types.is_bool_dtype(types[d["column"]]):
+                err, value = _check_true_false(d["new_value"], rules.get(d["column"]))
+            else:
+                err, value = _check_replacement(d["column"], d["new_value"], rules)
+            if err:
+                errors.append(f"{d['label']}: {err}")
+                continue
+        for row in d["rows"]:
+            op = {"op": code, "row": int(row), "column": d["column"]}
+            if code == "rule_replace":
+                op["value"] = value
+            ops.append(op)
+    return ops, errors
 
 
 def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFrame) -> None:

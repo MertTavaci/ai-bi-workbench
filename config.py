@@ -36,3 +36,8 @@ TYPO_MAX_DISTINCT = 100
 TYPO_MIN_SIMILARITY = 0.85
 TYPO_MIN_LENGTH = 4       # shorter values (Ali / Alp) are never compared
 TYPO_MAX_LENGTH = 40      # columns whose values are longer on average are free text: skipped
+
+# Data Explorer on big tables: above this many rule violations the decisions are made per column, not per row,
+# and no table on the page shows more than PREVIEW_MAX_ROWS rows (the browser would slow down on every click)
+RULES_EDITOR_MAX_ROWS = 500
+PREVIEW_MAX_ROWS = 1000
