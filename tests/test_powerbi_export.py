@@ -74,3 +74,19 @@ def test_number_too_large_for_parquet_still_gives_the_package():
     assert "t.csv" in z.namelist() and "t.parquet" not in z.namelist()
     assert "1180591620717411303424" in z.read("t.csv").decode("utf-8-sig")
     assert "does not fit" in z.read("README.md").decode()
+
+
+def test_model_doc_lists_roles_and_relationships_with_power_bi_settings():
+    from modules import data_modeling as dm
+    links = pd.DataFrame([("sales", "customer_id", "customers", "customer_id", "many-to-one"),
+                          ("sales", "product_id", "products", "product_id", None)],
+                         columns=dm.REL_KEY + ["cardinality"])
+    roles = dm.table_roles(["sales", "customers", "products"], links)
+    doc = pb.build_model_doc(roles, links)
+    assert "| sales | Fact |" in doc and "| customers | Dimension |" in doc
+    assert "sales[customer_id]" in doc and "customers[customer_id]" in doc and "Many to one (*:1)" in doc
+    assert "Single" in doc and "not found" in doc                                       # unknown cardinality flagged
+    z = open_zip(pb.build_export_package(pd.DataFrame({"x": [1]}), "sales", None, None, [], model_doc=doc))
+    assert z.read("model.md").decode() == doc and "model.md" in z.read("README.md").decode()
+    z = open_zip(pb.build_export_package(pd.DataFrame({"x": [1]}), "t", None, None, []))
+    assert "model.md" not in z.namelist() and "model.md" not in z.read("README.md").decode()

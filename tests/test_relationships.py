@@ -86,3 +86,25 @@ def test_decided_relationships_are_not_suggested_again():
     assert list(left["from_column"]) == ["product_id"] and list(left.columns) == list(r.columns)
     assert dm.undecided_relationships(r, decided.iloc[0:0]).equals(r)
     assert list(dm.undecided_relationships(r.iloc[0:0], decided).columns) == list(r.columns)   # empty keeps columns
+
+
+def links(*rows):
+    return pd.DataFrame(rows, columns=dm.REL_KEY)
+
+
+def test_table_roles_from_confirmed_links():
+    r = dm.table_roles(["sales", "customers", "products", "categories", "notes"],
+                       links(("sales", "customer_id", "customers", "customer_id"),
+                             ("sales", "product_id", "products", "product_id"),
+                             ("products", "category_id", "categories", "category_id")))
+    role = dict(zip(r["table"], r["role"]))
+    assert role == {"sales": dm.FACT, "customers": dm.DIMENSION, "products": dm.SNOWFLAKE,
+                    "categories": dm.DIMENSION, "notes": dm.UNLINKED}
+    assert list(r.columns) == dm.ROLE_COLUMNS and list(r["table"])[0] == "sales"        # facts first
+    assert dm.table_roles(["a"], links()).loc[0, "role"] == dm.UNLINKED
+
+
+def test_link_cardinality_as_power_bi_sees_it():
+    assert dm.link_cardinality(pd.Series(["C1", "C1", "C2"])) == "many-to-one"
+    assert dm.link_cardinality(pd.Series(["C1", "c1 ", None])) == "many-to-one"        # one value in Power BI
+    assert dm.link_cardinality(pd.Series([1, 2, None])) == "one-to-one"                 # blanks do not repeat
