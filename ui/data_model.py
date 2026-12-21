@@ -17,7 +17,7 @@ def _load_demo(db: DatabaseManager) -> None:
 def render(db: DatabaseManager) -> None:
     st.header("Data Model")
     st.caption("Which column identifies each row of a table (its key), and which columns point from one table to "
-               "a key of another (relationships). These are suggestions to check; nothing is changed.")
+               "a key of another (relationships). These are suggestions to check: confirm or reject each relationship; your data is not changed.")
     st.button("Load demo data (customers, products, sales)", on_click=_load_demo, args=(db,),
               help="Three small tables with problems put in on purpose, to try every page.")
     flash = st.session_state.pop("model_flash", None)
@@ -47,12 +47,45 @@ def render(db: DatabaseManager) -> None:
         st.info("Relationships connect two tables: upload or load at least two.")
         return
     rels = dm.find_relationships(tables)
-    if rels.empty:
+    decided = db.list_relationships()
+    decided = decided[decided["from_table"].isin(tables) & decided["to_table"].isin(tables)]   # binned: hidden
+    pending = dm.undecided_relationships(rels, decided)
+    if rels.empty and decided.empty:
         st.info("No column was found whose name and values point to a key of another table.")
         return
-    st.caption("Each row reads: many rows of from_table point to one row of to_table. Orphan rows have a value "
-               "that is missing from to_table, like #N/A from XLOOKUP; Power BI shows them under a blank item.")
-    st.dataframe(rels, width="stretch", hide_index=True)
-    if (rels["orphan_rows"] > 0).any():
-        st.warning("Some relationships have orphan rows. Check whether the missing values should be added to the "
-                   "table they point to, or whether they are typos.")
+    if not pending.empty:
+        st.caption("Each row reads: many rows of from_table point to one row of to_table. Orphan rows have a value "
+                   "that is missing from to_table, like #N/A from XLOOKUP; Power BI shows them under a blank item.")
+        st.dataframe(pending, width="stretch", hide_index=True)
+        if (pending["orphan_rows"] > 0).any():
+            st.warning("Some relationships have orphan rows. Check whether the missing values should be added to "
+                       "the table they point to, or whether they are typos.")
+        options = {_label(r): r for r in pending[dm.REL_KEY].itertuples(index=False, name=None)}
+        st.selectbox("Suggested relationship to decide on", list(options), key="rel_pick")
+        left, right = st.columns(2)
+        left.button("Confirm", on_click=_decide, args=(db, options, "confirmed"), width="stretch",
+                    help="Keep this link; the decision is saved in the database.")
+        right.button("Reject", on_click=_decide, args=(db, options, "rejected"), width="stretch",
+                     help="Not a real link (for example numbers that only match by chance); it is not suggested again.")
+    if not decided.empty:
+        st.markdown("**Decided relationships**")
+        # Current match figures for links that are still found; a confirmed link stays even if its data changed.
+        st.dataframe(decided.drop(columns="decided_at").merge(rels, on=dm.REL_KEY, how="left"),
+                     width="stretch", hide_index=True)
+        done = {_label(r): r for r in decided[dm.REL_KEY].itertuples(index=False, name=None)}
+        st.selectbox("Decided relationship to undo", list(done), key="rel_undo")
+        st.button("Undo decision", on_click=_undo, args=(db, done),
+                  help="Forget the decision; the link is suggested again if it is still found.")
+
+
+def _label(key: tuple) -> str:
+    from_table, from_column, to_table, to_column = key
+    return f"{from_table}.{from_column} → {to_table}.{to_column}"
+
+
+def _decide(db: DatabaseManager, options: dict, status: str) -> None:
+    db.save_relationship(*options[st.session_state["rel_pick"]], status)
+
+
+def _undo(db: DatabaseManager, done: dict) -> None:
+    db.delete_relationship(*done[st.session_state["rel_undo"]])

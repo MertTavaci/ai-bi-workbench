@@ -176,3 +176,13 @@ def find_relationships(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
                         "reason": f"The names match and {matched:.0%} of the distinct {from_col} values are found in "
                                   f"{to_table}.{to_col}."})
     return pd.DataFrame(found, columns=REL_COLUMNS)
+
+
+REL_KEY = ["from_table", "from_column", "to_table", "to_column"]
+
+
+def undecided_relationships(rels: pd.DataFrame, decided: pd.DataFrame) -> pd.DataFrame:
+    """Suggestions the user has not confirmed or rejected yet (decided: rows with the REL_KEY columns)."""
+    done = set(decided[REL_KEY].itertuples(index=False, name=None))
+    keep = [key not in done for key in rels[REL_KEY].itertuples(index=False, name=None)]
+    return rels[keep].reset_index(drop=True)
