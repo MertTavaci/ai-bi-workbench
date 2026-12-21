@@ -31,11 +31,10 @@ def _model_doc(db: DatabaseManager) -> str | None:
     links = links[(links["status"] == "confirmed") & links["from_table"].isin(tables) & links["to_table"].isin(tables)]
     if links.empty:
         return None
-    cards = []
-    for r in links.itertuples(index=False):
-        df = db.get_cleaned(r.from_table) if db.has_cleaned(r.from_table) else db.get_table(r.from_table)
-        cards.append(data_modeling.link_cardinality(df[r.from_column]) if r.from_column in df.columns else None)
-    links = links[data_modeling.REL_KEY].assign(cardinality=cards)
+    columns = {t: set(db.get_schema(t)["column_name"]) for t in set(links["from_table"]) | set(links["to_table"])}
+    found = [r.from_column in columns[r.from_table] and r.to_column in columns[r.to_table]
+             for r in links.itertuples(index=False)]       # column names only: no table is loaded
+    links = links[data_modeling.REL_KEY].assign(found=found)
     return powerbi_export.build_model_doc(data_modeling.table_roles(tables, links), links)
 
 
