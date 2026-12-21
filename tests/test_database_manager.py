@@ -194,3 +194,14 @@ def test_relationship_decisions_are_kept_changed_undone_and_deleted_with_a_table
         db.save_relationship("sales", "x", "customers", "x", "maybe")
     db.delete_dataset("customers")                                                        # either end removes it
     assert db.list_relationships().empty
+
+
+def test_relationship_decisions_survive_the_bin(db):
+    df = pd.DataFrame({"x": [1]})
+    db.load_dataframe(df, "sales", "s.csv")
+    db.load_dataframe(df, "customers", "c.csv")
+    db.save_relationship("sales", "customer_id", "customers", "customer_id", "confirmed")
+    db.move_to_bin("customers")
+    assert len(db.list_relationships()) == 1        # kept; the page hides it while the table is binned
+    db.restore("customers")
+    assert db.list_relationships()["status"].tolist() == ["confirmed"]

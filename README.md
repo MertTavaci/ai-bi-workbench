@@ -36,7 +36,7 @@ relationships are done; a star schema suggestion is next.
   table, like `#N/A` from XLOOKUP) are counted with examples. Names must agree, so small numbers such as 1, 2, 3
   that overlap by chance are not linked.
 - Confirm or reject each suggested relationship; the decision is saved and can be undone. A rejected
-  link is not suggested again; a confirmed link stays listed with its current match figures.
+  link is not suggested again; a confirmed link stays listed with its current match figures (blank if it is no longer found).
 - Demo data: one click loads customers, products and sales with problems put in on purpose (spelling variants,
   repeated rows, blank revenue, quantities 0 / -2 / 99, orphans `C999` and `P099`).
 

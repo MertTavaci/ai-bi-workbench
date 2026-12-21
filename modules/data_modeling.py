@@ -185,4 +185,4 @@ def undecided_relationships(rels: pd.DataFrame, decided: pd.DataFrame) -> pd.Dat
     """Suggestions the user has not confirmed or rejected yet (decided: rows with the REL_KEY columns)."""
     done = set(decided[REL_KEY].itertuples(index=False, name=None))
     keep = [key not in done for key in rels[REL_KEY].itertuples(index=False, name=None)]
-    return rels[keep].reset_index(drop=True)
+    return rels.loc[pd.Series(keep, index=rels.index, dtype=bool)].reset_index(drop=True)
