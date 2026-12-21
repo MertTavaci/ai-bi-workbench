@@ -206,8 +206,9 @@ def table_roles(tables: list[str], links: pd.DataFrame) -> pd.DataFrame:
         if t in points and t not in pointed_to:
             rows.append((t, FACT, "Points to " + ", ".join(targets) + "; its rows are the events to count and sum."))
         elif t in points:
-            rows.append((t, SNOWFLAKE, "Describes another table and points on to " + ", ".join(targets)
-                         + ". Power BI works best when this is merged into one dimension (a star, not a snowflake)."))
+            rows.append((t, SNOWFLAKE, "Is pointed to and points on to " + ", ".join(targets) + ". If it only "
+                         "describes (products to categories), merging it into one dimension keeps a simple star; "
+                         "if it holds events (an orders header for order lines), keep it as it is."))
         elif t in pointed_to:
             rows.append((t, DIMENSION, "Other tables point to it; use its columns to filter and group."))
         else:
@@ -217,8 +218,3 @@ def table_roles(tables: list[str], links: pd.DataFrame) -> pd.DataFrame:
     rows.sort(key=lambda r: order[r[1]])
     return pd.DataFrame(rows, columns=ROLE_COLUMNS)
 
-
-def link_cardinality(from_values: pd.Series) -> str:
-    """'one-to-one' when the pointing column has no repeats (as Power BI compares values), else 'many-to-one'."""
-    values = from_values.dropna()
-    return "one-to-one" if _distinct_as_power_bi_sees_it(values) == len(values) else "many-to-one"

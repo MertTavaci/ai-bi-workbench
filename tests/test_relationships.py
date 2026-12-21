@@ -103,8 +103,3 @@ def test_table_roles_from_confirmed_links():
     assert list(r.columns) == dm.ROLE_COLUMNS and list(r["table"])[0] == "sales"        # facts first
     assert dm.table_roles(["a"], links()).loc[0, "role"] == dm.UNLINKED
 
-
-def test_link_cardinality_as_power_bi_sees_it():
-    assert dm.link_cardinality(pd.Series(["C1", "C1", "C2"])) == "many-to-one"
-    assert dm.link_cardinality(pd.Series(["C1", "c1 ", None])) == "many-to-one"        # one value in Power BI
-    assert dm.link_cardinality(pd.Series([1, 2, None])) == "one-to-one"                 # blanks do not repeat

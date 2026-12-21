@@ -78,14 +78,19 @@ def test_number_too_large_for_parquet_still_gives_the_package():
 
 def test_model_doc_lists_roles_and_relationships_with_power_bi_settings():
     from modules import data_modeling as dm
-    links = pd.DataFrame([("sales", "customer_id", "customers", "customer_id", "many-to-one"),
-                          ("sales", "product_id", "products", "product_id", None)],
-                         columns=dm.REL_KEY + ["cardinality"])
-    roles = dm.table_roles(["sales", "customers", "products"], links)
+    links = pd.DataFrame([("sales", "customer_id", "customers", "customer_id", True),
+                          ("sales", "product_id", "products", "product_id", False),
+                          ("sales", "ship_date", "dates", "date", True),
+                          ("sales", "order_date", "dates", "date", True),
+                          ("a|b", "c", "customers", "customer_id", True)],
+                         columns=dm.REL_KEY + ["found"])
+    roles = dm.table_roles(["sales", "customers", "products", "dates", "a|b"], links)
     doc = pb.build_model_doc(roles, links)
     assert "| sales | Fact |" in doc and "| customers | Dimension |" in doc
     assert "sales[customer_id]" in doc and "customers[customer_id]" in doc and "Many to one (*:1)" in doc
-    assert "Single" in doc and "not found" in doc                                       # unknown cardinality flagged
+    assert "Single" in doc and "One to one" not in doc and doc.count("no longer in the table") == 1
+    assert "sales has 2 relationships to dates" in doc and "USERELATIONSHIP" in doc
+    assert "| a\\|b |" in doc and "a\\|b[c]" in doc                                          # | escaped
     z = open_zip(pb.build_export_package(pd.DataFrame({"x": [1]}), "sales", None, None, [], model_doc=doc))
     assert z.read("model.md").decode() == doc and "model.md" in z.read("README.md").decode()
     z = open_zip(pb.build_export_package(pd.DataFrame({"x": [1]}), "t", None, None, []))

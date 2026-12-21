@@ -118,27 +118,34 @@ Verify before trusting
 
 
 # ---------- the data model (relationships confirmed on the Data Model page) ----------
-POWER_BI_CARDINALITY = {"many-to-one": "Many to one (*:1)", "one-to-one": "One to one (1:1)"}
+def _md(text) -> str:
+    return str(text).replace("|", "\\|")          # a | in a name would split the markdown table
 
 
 def build_model_doc(roles: pd.DataFrame, links: pd.DataFrame) -> str:
-    """roles: data_modeling.table_roles; links: confirmed links with a 'cardinality' column (blank: not found)."""
+    """roles: data_modeling.table_roles; links: confirmed links with a 'found' column (False: the column is gone).
+    Every link is advised as Many to one with a single direction: Power BI accepts that even when the values happen
+    to be unique today, while One to one would fail at the next refresh that brings a repeat."""
     lines = ["# Data model", "",
              "Suggested from the relationships you confirmed in the app. Power BI may create some of these by itself",
              "when it loads the tables (Model view shows them); check each one against this list.", "",
              "## Tables", "", "| table | role | why |", "|---|---|---|"]
-    lines += [f"| {r.table} | {r.role} | {r.reason} |" for r in roles.itertuples(index=False)]
+    lines += [f"| {_md(r.table)} | {r.role} | {_md(r.reason)} |" for r in roles.itertuples(index=False)]
     lines += ["", "## Relationships", "",
-              "| from | to (the key side) | cardinality | cross filter direction |", "|---|---|---|---|"]
+              "| from (many side) | to (one side) | cardinality | cross filter direction |", "|---|---|---|---|"]
     for r in links.itertuples(index=False):
-        card = POWER_BI_CARDINALITY.get(r.cardinality, "Many to one (*:1); check: the link was not found in the "
-                                                       "current data")
-        lines.append(f"| {r.from_table}[{r.from_column}] | {r.to_table}[{r.to_column}] | {card} | Single |")
+        check = "" if r.found else " (check: the column is no longer in the table)"
+        lines.append(f"| {_md(r.from_table)}[{_md(r.from_column)}] | {_md(r.to_table)}[{_md(r.to_column)}] | "
+                     f"Many to one (*:1){check} | Single |")
     lines += ["", "How to create one: Model view > Manage relationships > New. Pick the 'from' table and column,",
               "then the 'to' table and column, and set the cardinality and direction shown above.",
               "Orphan rows (values missing from the 'to' table) appear under a blank item; the Data Model page",
-              "in the app counts them.", ""]
-    return "\n".join(lines)
+              "in the app counts them."]
+    pairs = links.groupby(["from_table", "to_table"]).size()
+    for (f, t), n in pairs[pairs > 1].items():
+        lines += ["", f"Note: {_md(f)} has {n} relationships to {_md(t)}. Power BI keeps only one of them active; "
+                      "use USERELATIONSHIP in a measure to use another (for example ship date instead of order date)."]
+    return "\n".join(lines) + "\n"
 
 
 # ---------- the package ----------
