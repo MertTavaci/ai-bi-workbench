@@ -219,3 +219,20 @@ def test_data_model_relationships_can_be_confirmed_rejected_and_undone():
     next(b for b in at.button if b.label == "Undo decision").click().run()
     assert list(db.list_relationships()["from_column"]) == ["customer_id"]
     assert not at.exception
+
+
+def test_confirmed_relationships_give_roles_and_go_into_the_power_bi_package():
+    at = AppTest.from_function(_page, args=("data_model", False), default_timeout=60).run()
+    at.button[0].click().run()
+    db = at.session_state["db"]
+    db.save_relationship("sales", "customer_id", "customers", "customer_id", "confirmed")
+    at.run()
+    roles = next(d.value for d in at.dataframe if "role" in d.value.columns)
+    assert dict(zip(roles["table"], roles["role"]))["sales"] == "Fact"
+    from ui.powerbi import _model_doc
+    doc = _model_doc(db)
+    assert "sales[customer_id]" in doc and "Many to one (*:1)" in doc and "product_id" not in doc   # confirmed only
+    pbi = AppTest.from_function(_page, args=("powerbi", False), default_timeout=60)
+    pbi.session_state["db"] = db
+    pbi.run()
+    assert not pbi.exception and any("model.md" in c.value for c in pbi.caption)

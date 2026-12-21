@@ -15,10 +15,12 @@ modules/               Mantık (Streamlit yok, unit-test'li)
   sql_engine           view yenile -> doğrula -> çalıştır -> logla
   ai_assistant         şema özeti + Claude ile text-to-SQL (opsiyonel; anahtar yoksa devre dışı)
   data_modeling        anahtar adayları ve tablolar arası ilişkiler (ad + değer kapsama, Power BI gibi
-                       büyük/küçük harfe duyarsız); orphan sayısı
+                       büyük/küçük harfe duyarsız); orphan sayısı; onaylı ilişkilerden
+                       fact/dimension rolleri
   demo_data            customers / products / sales demo modeli, kasıtlı sorunlarla (sabit seed)
   dax_generator        veri şeklinden DAX ölçüleri (ID, ölçek, evet/hayır, tarih)
-  powerbi_export       zip paketi: CSV, Parquet, Power Query (M), DAX, veri sözlüğü, temizlik logu
+  powerbi_export       zip paketi: CSV, Parquet, Power Query (M), DAX, veri sözlüğü, temizlik logu,
+                       onaylı ilişkiler varsa model.md (fact/dimension + Power BI ilişki ayarları)
 config.py              tüm ayarlar (R7)
 tests/                 pytest; modül başına bir dosya
 ```

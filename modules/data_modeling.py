@@ -186,3 +186,39 @@ def undecided_relationships(rels: pd.DataFrame, decided: pd.DataFrame) -> pd.Dat
     done = set(decided[REL_KEY].itertuples(index=False, name=None))
     keep = [key not in done for key in rels[REL_KEY].itertuples(index=False, name=None)]
     return rels.loc[pd.Series(keep, index=rels.index, dtype=bool)].reset_index(drop=True)
+
+
+FACT = "Fact"
+DIMENSION = "Dimension"
+SNOWFLAKE = "Dimension (snowflake)"
+UNLINKED = "Not linked"
+ROLE_COLUMNS = ["table", "role", "reason"]
+
+
+def table_roles(tables: list[str], links: pd.DataFrame) -> pd.DataFrame:
+    """Star schema roles from confirmed links (rows with the REL_KEY columns): a table that only points to others
+    is a fact (events, like sales lines); one that is only pointed to is a dimension (who, what, where)."""
+    points = set(links["from_table"])
+    pointed_to = set(links["to_table"])
+    rows = []
+    for t in tables:
+        targets = sorted(set(links.loc[links["from_table"] == t, "to_table"]))
+        if t in points and t not in pointed_to:
+            rows.append((t, FACT, "Points to " + ", ".join(targets) + "; its rows are the events to count and sum."))
+        elif t in points:
+            rows.append((t, SNOWFLAKE, "Describes another table and points on to " + ", ".join(targets)
+                         + ". Power BI works best when this is merged into one dimension (a star, not a snowflake)."))
+        elif t in pointed_to:
+            rows.append((t, DIMENSION, "Other tables point to it; use its columns to filter and group."))
+        else:
+            rows.append((t, UNLINKED, "No confirmed relationship; confirm one on the Data Model page, or keep it "
+                                      "as a separate table."))
+    order = {FACT: 0, SNOWFLAKE: 1, DIMENSION: 2, UNLINKED: 3}
+    rows.sort(key=lambda r: order[r[1]])
+    return pd.DataFrame(rows, columns=ROLE_COLUMNS)
+
+
+def link_cardinality(from_values: pd.Series) -> str:
+    """'one-to-one' when the pointing column has no repeats (as Power BI compares values), else 'many-to-one'."""
+    values = from_values.dropna()
+    return "one-to-one" if _distinct_as_power_bi_sees_it(values) == len(values) else "many-to-one"

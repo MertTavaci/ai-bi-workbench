@@ -93,7 +93,7 @@ def build_data_dictionary(df: pd.DataFrame, table: str, rules: dict, log: pd.Dat
     return "\n".join(lines)
 
 
-def build_readme(table: str, has_parquet: bool, has_log: bool) -> str:
+def build_readme(table: str, has_parquet: bool, has_log: bool, has_model: bool = False) -> str:
     return f"""# Power BI package for {table}
 
 Files
@@ -102,18 +102,43 @@ Files
 - `measures.dax`: DAX measures (and a Date table when the data has dates), each with an explanation.
 - `data_dictionary.md`: columns, types, blanks, validity rules and what cleaning was applied.
 {"- `cleaning_log.csv`: every change made to the original data." if has_log else ""}
+{"- `model.md`: the relationships you confirmed on the Data Model page and how to create them in Power BI." if has_model else ""}
 
 How to import (manual; this package does not create a .pbix or .pbip file)
 1. Open Power BI Desktop. Home > Get data > Blank query > Advanced Editor. Paste the contents of `load_{table}.pq`,
    edit `FilePath` to where you saved `{table}.csv`, click Done, then name the query `{table}` and Close & Apply.
 2. In `measures.dax`, create each measure with Modeling > New measure (copy one block at a time).
    For a calculated table (Date), use Modeling > New table, then follow the relationship note in its comments.
-3. Build visuals from the measures and compare a few numbers with the app (SQL Workbench or Statistics tab).
+{"3. Import the other tables of `model.md` the same way (their own packages), then create its relationships." + chr(10) + "4" if has_model else "3"}. Build visuals from the measures and compare a few numbers with the app (SQL Workbench or Statistics tab).
 
 Verify before trusting
 - The DAX was NOT executed in Power BI by the generator. Check each measure against a number you know.
   If a measure name is rejected, rename it; the expression does not depend on the name.
 """
+
+
+# ---------- the data model (relationships confirmed on the Data Model page) ----------
+POWER_BI_CARDINALITY = {"many-to-one": "Many to one (*:1)", "one-to-one": "One to one (1:1)"}
+
+
+def build_model_doc(roles: pd.DataFrame, links: pd.DataFrame) -> str:
+    """roles: data_modeling.table_roles; links: confirmed links with a 'cardinality' column (blank: not found)."""
+    lines = ["# Data model", "",
+             "Suggested from the relationships you confirmed in the app. Power BI may create some of these by itself",
+             "when it loads the tables (Model view shows them); check each one against this list.", "",
+             "## Tables", "", "| table | role | why |", "|---|---|---|"]
+    lines += [f"| {r.table} | {r.role} | {r.reason} |" for r in roles.itertuples(index=False)]
+    lines += ["", "## Relationships", "",
+              "| from | to (the key side) | cardinality | cross filter direction |", "|---|---|---|---|"]
+    for r in links.itertuples(index=False):
+        card = POWER_BI_CARDINALITY.get(r.cardinality, "Many to one (*:1); check: the link was not found in the "
+                                                       "current data")
+        lines.append(f"| {r.from_table}[{r.from_column}] | {r.to_table}[{r.to_column}] | {card} | Single |")
+    lines += ["", "How to create one: Model view > Manage relationships > New. Pick the 'from' table and column,",
+              "then the 'to' table and column, and set the cardinality and direction shown above.",
+              "Orphan rows (values missing from the 'to' table) appear under a blank item; the Data Model page",
+              "in the app counts them.", ""]
+    return "\n".join(lines)
 
 
 # ---------- the package ----------
@@ -127,7 +152,7 @@ def _parquet_bytes(df: pd.DataFrame) -> bytes | None:
 
 
 def build_export_package(df: pd.DataFrame, table: str, rules: dict | None, log: pd.DataFrame | None,
-                         measures: list[Measure], version: str = "original") -> bytes:
+                         measures: list[Measure], version: str = "original", model_doc: str | None = None) -> bytes:
     rules = rules or {}
     log = log if log is not None else pd.DataFrame()
     csv_name = f"{table}.csv"
@@ -141,7 +166,9 @@ def build_export_package(df: pd.DataFrame, table: str, rules: dict | None, log: 
         z.writestr(f"load_{table}.pq", build_power_query(df, table, csv_name))
         z.writestr("measures.dax", format_dax_file(measures, table))
         z.writestr("data_dictionary.md", build_data_dictionary(df, table, rules, log, version))
-        z.writestr("README.md", build_readme(table, parquet is not None, has_log))
+        z.writestr("README.md", build_readme(table, parquet is not None, has_log, model_doc is not None))
+        if model_doc is not None:
+            z.writestr("model.md", model_doc)
         if has_log:
             z.writestr("cleaning_log.csv", log.to_csv(index=False).encode("utf-8-sig"))
     return buffer.getvalue()
