@@ -13,15 +13,14 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | 1 | Yükleme, profilleme, geçerlilik kuralları, onaylı temizlik | Done |
 | 2 | SQL Workbench (salt-okunur doğrulama) | Done |
 | 3 | Claude ile text-to-SQL, doğrulama ve onay | Done |
-| 4 | Data modeling: anahtar/ilişki tespiti, star schema önerisi | Devam ediyor (D-14: BL-033…036) |
+| 4 | Data modeling: anahtar/ilişki tespiti, star schema önerisi | Done (D-14: BL-033…036, 2026-12-21) |
 | 5 | DAX üretici, Power BI export paketi | Done (PR #1, 2026-12-14) |
-| 6 | Sağlamlaştırma, dokümantasyon, demo veri seti, video | Kısmen: sağlamlaştırma Done (PR #3); demo veri seti ve video bekliyor (IDEA-08) |
+| 6 | Sağlamlaştırma, dokümantasyon, demo veri seti, video | Kısmen: sağlamlaştırma Done (PR #3); demo veri seti Done (BL-034), video bekliyor (IDEA-08) |
 
 ## Aktif backlog
 
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
-| BL-036 | P2 | Todo | A | Faz 4/4: star schema önerisi + Power BI ilişki dokümantasyonu | Fact/dimension önerisi; pakete ilişkiler (README/model.md). |
 | BL-026 | P2 | Idea | U | Power BI doğrulamasının kalanı | Sohbet döneminde kısmi doğrulama yapıldı (eski kodla, çalışan anketi): paket import edildi, Total Rows = 150 ve bir ortalama = 4.4899 SQL ile aynı, yenileme sonrası düzeltmeler göründü. Doğrulanmayan: NPS, top-box, Evet %, Date tablosu ilişkisi, MoM. Güncel kodla tekrar edilince README'deki "not verified" ifadesi güncellenir. |
 | BL-027 | P2 | Idea | U | Gerçek API ile AI doğrulaması | Gerçek anahtarla bir soru, prompt gösterimi ve en az bir hata mesajı (ör. geçersiz anahtar). API, Claude Pro'dan ayrı faturalanır. |
 | BL-028 | P3 | Idea | U | Repo public olmadan önce kontrol | `test.xlsx` 2026-12-15'te bakıldı: isim/iletişim yok, katılımcılar R### kodlu; verinin gerçek olup olmadığını kullanıcı teyit etsin. Commit e-postasını GitHub noreply adresine geçirmeyi değerlendir (geçmiş değişmez). README'ye ekran görüntüsü, GitHub About ve topics. README'de "All rights reserved" ve Known limitations zaten var. |
@@ -77,3 +76,4 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-033 | 2026-12-21 | Data Model sayfası, anahtar adayları; Power BI gibi büyük/küçük harfe duyarsız tekillik. (PR #15) |
 | BL-034 | 2026-12-21 | İlişki tespiti (ad uyumu + %80 değer kapsama, orphan sayısı ve örnekleri) ve tek tıkla demo veri (IDEA-08'in veri kısmı). |
 | BL-035 | 2026-12-21 | Önerilen ilişkiyi onayla/reddet/geri al; kararlar `meta.relationships`'te kalıcı, reddedilen tekrar önerilmez, tablo silinince kararları da silinir. |
+| BL-036 | 2026-12-21 | Onaylı ilişkilerden fact/dimension/snowflake rolleri; Power BI paketine `model.md` (roller, ilişkiler, kardinalite, tek yön filtre, oluşturma adımları). Faz 4 tamamlandı. |

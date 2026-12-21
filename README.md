@@ -13,8 +13,8 @@ Portfolio project by **Mert Tavacı**, Statistics graduate (Mimar Sinan Fine Art
 | Engineering | Logic in `modules/` with no UI code, thin Streamlit `ui/`, pytest suite, CI with ruff |
 
 **Status:** data preparation, SQL Workbench, AI-assisted SQL, DAX generation and a Power BI export package
-are implemented. Data modeling is in progress: key candidates, relationship detection and confirming
-relationships are done; a star schema suggestion is next.
+are implemented, and so is data modeling: key candidates, relationship detection, confirming relationships and
+a star schema suggestion.
 
 ## What it does today
 
@@ -45,6 +45,8 @@ relationships are done; a star schema suggestion is next.
   that overlap by chance are not linked.
 - Confirm or reject each suggested relationship; the decision is saved and can be undone. A rejected
   link is not suggested again; a confirmed link stays listed with its current match figures (blank if it is no longer found).
+- Star schema: from the confirmed relationships, each table is labelled fact (the events to count and sum,
+  like sales lines), dimension (who, what, where) or snowflake (a dimension that points to another one).
 - Demo data: one click loads customers, products and sales with problems put in on purpose (spelling variants,
   repeated rows, blank revenue, quantities 0 / -2 / 99, orphans `C999` and `P099`).
 
@@ -64,6 +66,8 @@ relationships are done; a star schema suggestion is next.
   depends on (NPS needs Promoters % and Detractors %)
 - Downloads a .zip with the data (CSV, plus Parquet when pyarrow is installed), a Power Query (M) script with
   column types, the DAX file, a data dictionary and, for the cleaned version, the cleaning log
+- When relationships are confirmed, `model.md` lists the fact and dimension tables and each relationship with
+  the Power BI settings (cardinality, single cross filter direction) and how to create it
 - It does not create a .pbix or .pbip file, and the DAX has not been run inside Power BI by the app:
   the README in the package lists the import steps and asks you to check the numbers
 
@@ -122,8 +126,8 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 - Data modeling: key candidates are single columns only (no two-column keys) and are chosen partly from the
   column name, so a unique `Telefon No` can look like a key. Relationships need matching names: a generic
   `id` key needs a name that points to its table (`customer_id`, also from `dim_customer`), so `client_ref` to
-  `customers.id` is missed; a link that is not suggested cannot be added by hand. A star schema suggestion is
-  not built yet (see Roadmap).
+  `customers.id` is missed; a link that is not suggested cannot be added by hand. Each package holds one table;
+  `model.md` describes the relationships, which are created by hand in Power BI.
 - Power BI: the package is imported by hand and the generated DAX is not verified inside Power BI.
 - Sales measures are chosen from column names, so a column with an unusual name is missed, and an amount column
   that stays text (a CSV column with even one non-number in it, or an Excel cell stored as text) gets no total.
@@ -137,8 +141,8 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 1. Data preparation: upload, profiling, validity rules, reviewed cleaning (done)
 2. SQL Workbench with read-only validation (done)
 3. Claude API: schema-aware text-to-SQL with validation and user approval before execution (done)
-4. Data modeling: key candidates, relationship detection, confirming relationships (done); star schema
-   recommendations (in progress)
+4. Data modeling: key candidates, relationship detection, confirming relationships, star schema
+   recommendations (done)
 5. Power BI: DAX measure generator, CSV/Parquet/Power Query export package (done)
 6. Hardening, documentation, demo dataset and video
 
