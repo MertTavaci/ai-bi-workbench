@@ -8,7 +8,7 @@ Portfolio project by **Mert Tavacı**, Statistics graduate (Mimar Sinan Fine Art
 |---|---|
 | Data quality | Profiling, validity rules, Turkish-aware text consistency and typo checks; every fix is approved by the user and logged |
 | SQL | Read-only SQL Workbench over DuckDB; every query is validated with SQLGlot before it runs |
-| Data modeling | Key candidate detection and confirmed relationships between tables (star schema suggestion next) |
+| Data modeling | Key candidate detection, confirmed relationships between tables and a star schema suggestion (fact and dimension tables, `model.md` in the Power BI package) |
 | Power BI | DAX measure suggestions, a Power Query (M) script and a ready-to-import export package |
 | Engineering | Logic in `modules/` with no UI code, thin Streamlit `ui/`, pytest suite, CI with ruff |
 
