@@ -186,3 +186,15 @@ def test_bulk_rule_decision_becomes_one_operation_per_flagged_cell():
     assert not errors and [o["row"] for o in ops] == [2, 5, 9] and {o["value"] for o in ops} == {"5"}
     decisions[0]["new_value"] = "7"
     assert _rule_ops(decisions, {"s": pd.Series([1]).dtype}, rules)[1] == ["s: must be between 0 and 5"]
+
+
+def test_data_model_page_loads_the_demo_and_shows_relationships():
+    at = AppTest.from_function(_page, args=("data_model", False), default_timeout=60).run()
+    at.button[0].click().run()
+    assert not at.exception
+    rels = next(d.value for d in at.dataframe if "orphan_rows" in d.value.columns)
+    assert set(rels["from_column"]) == {"customer_id", "product_id"} and rels["orphan_rows"].sum() == 3
+    assert any("orphan rows" in w.value for w in at.warning)
+    at.button[0].click().run()                                   # a second click does not load copies
+    assert any("already loaded" in m.value for m in at.success) and len(at.session_state["db"].list_datasets()) == 3
+
