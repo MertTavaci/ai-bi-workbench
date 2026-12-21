@@ -79,6 +79,12 @@ def render(db: DatabaseManager) -> None:
         st.selectbox("Decided relationship to undo", list(done), key="rel_undo")
         st.button("Undo decision", on_click=_undo, args=(db, done),
                   help="Forget the decision; the link is suggested again if it is still found.")
+        confirmed = decided[decided["status"] == "confirmed"]
+        if not confirmed.empty:
+            st.subheader("Star schema")
+            st.caption("From the confirmed relationships: fact tables hold the events you count and sum, dimension "
+                       "tables describe them. The Power BI package includes this as model.md.")
+            st.dataframe(dm.table_roles(list(tables), confirmed), width="stretch", hide_index=True)
 
 
 def _label(key: tuple) -> str:

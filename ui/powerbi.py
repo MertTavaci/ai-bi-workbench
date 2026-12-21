@@ -3,7 +3,7 @@ import hashlib
 import pandas as pd
 import streamlit as st
 
-from modules import dax_generator, powerbi_export
+from modules import data_modeling, dax_generator, powerbi_export
 from modules.database_manager import DatabaseManager
 
 
@@ -16,11 +16,26 @@ def _frame_key(df: pd.DataFrame) -> str:
 
 
 @st.cache_data(max_entries=4, show_spinner="Building the package...", hash_funcs={pd.DataFrame: _frame_key})
-def _package(df: pd.DataFrame, table: str, rules: dict, log: pd.DataFrame, names: tuple, version: str) -> bytes:
+def _package(df: pd.DataFrame, table: str, rules: dict, log: pd.DataFrame, names: tuple, version: str,
+             model_doc: str | None) -> bytes:
     """Writing CSV + Parquet + zip is the slow part of this page; Streamlit reruns the page on every click,
     so the package is rebuilt only when the data, the rules, the log or the chosen measures change."""
     measures = dax_generator.with_dependencies(dax_generator.generate_measures(df, table, rules), list(names))
-    return powerbi_export.build_export_package(df, table, rules, log, measures, version=version)
+    return powerbi_export.build_export_package(df, table, rules, log, measures, version=version, model_doc=model_doc)
+
+
+def _model_doc(db: DatabaseManager) -> str | None:
+    """model.md from the relationships confirmed on the Data Model page; None when there are none."""
+    tables = list(db.list_datasets()["table_name"])
+    links = db.list_relationships()
+    links = links[(links["status"] == "confirmed") & links["from_table"].isin(tables) & links["to_table"].isin(tables)]
+    if links.empty:
+        return None
+    columns = {t: set(db.get_schema(t)["column_name"]) for t in set(links["from_table"]) | set(links["to_table"])}
+    found = [r.from_column in columns[r.from_table] and r.to_column in columns[r.to_table]
+             for r in links.itertuples(index=False)]       # column names only: no table is loaded
+    links = links[data_modeling.REL_KEY].assign(found=found)
+    return powerbi_export.build_model_doc(data_modeling.table_roles(tables, links), links)
 
 
 def render(db: DatabaseManager) -> None:
@@ -60,10 +75,14 @@ def render(db: DatabaseManager) -> None:
     if added:
         st.info("Also included because the chosen measures depend on them: " + ", ".join(added))
 
-    package = _package(df, table, rules, log, tuple(m.name for m in included), version.lower())
+    model_doc = _model_doc(db)
+    package = _package(df, table, rules, log, tuple(m.name for m in included), version.lower(), model_doc)
     st.subheader("Download")
     st.download_button("⬇ Download Power BI package (.zip)", data=package, file_name=f"{table}_powerbi.zip",
                        mime="application/zip")
     st.caption("Contains the CSV (and Parquet if pyarrow is installed), a Power Query script, the DAX file, a data "
                "dictionary and, for the cleaned version, the cleaning log. It does not create a .pbix or .pbip file; "
                "the README inside explains the import steps.")
+    if model_doc:
+        st.caption("Also contains model.md: the relationships you confirmed on the Data Model page, the fact and "
+                   "dimension tables, and how to create the relationships in Power BI.")
