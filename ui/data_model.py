@@ -72,6 +72,9 @@ def render(db: DatabaseManager) -> None:
         # Current match figures for links that are still found; a confirmed link stays even if its data changed.
         st.dataframe(decided.drop(columns="decided_at").merge(rels, on=dm.REL_KEY, how="left"),
                      width="stretch", hide_index=True)
+        if decided.merge(rels, on=dm.REL_KEY, how="left")["cardinality"].isna().any():
+            st.caption("Blank figures: the link is no longer found in the data (a column was renamed or its values "
+                       "changed). The decision is kept; undo it if it no longer applies.")
         done = {_label(r): r for r in decided[dm.REL_KEY].itertuples(index=False, name=None)}
         st.selectbox("Decided relationship to undo", list(done), key="rel_undo")
         st.button("Undo decision", on_click=_undo, args=(db, done),

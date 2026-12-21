@@ -85,3 +85,4 @@ def test_decided_relationships_are_not_suggested_again():
     left = dm.undecided_relationships(r, decided)
     assert list(left["from_column"]) == ["product_id"] and list(left.columns) == list(r.columns)
     assert dm.undecided_relationships(r, decided.iloc[0:0]).equals(r)
+    assert list(dm.undecided_relationships(r.iloc[0:0], decided).columns) == list(r.columns)   # empty keeps columns
