@@ -198,3 +198,24 @@ def test_data_model_page_loads_the_demo_and_shows_relationships():
     at.button[0].click().run()                                   # a second click does not load copies
     assert any("already loaded" in m.value for m in at.success) and len(at.session_state["db"].list_datasets()) == 3
 
+
+
+def test_data_model_relationships_can_be_confirmed_rejected_and_undone():
+    at = AppTest.from_function(_page, args=("data_model", False), default_timeout=60).run()
+    at.button[0].click().run()                                                   # demo data
+    pick = next(s for s in at.selectbox if "Suggested" in s.label)
+    pick.set_value(next(o for o in pick.options if "customer_id" in o)).run()
+    next(b for b in at.button if b.label == "Confirm").click().run()
+    db = at.session_state["db"]
+    assert dict(zip(db.list_relationships()["from_column"], db.list_relationships()["status"])) == {
+        "customer_id": "confirmed"}
+    pick = next(s for s in at.selectbox if "Suggested" in s.label)
+    assert all("customer_id" not in o for o in pick.options)                     # decided: not suggested again
+    next(b for b in at.button if b.label == "Reject").click().run()              # the product link is left
+    assert set(db.list_relationships()["status"]) == {"confirmed", "rejected"}
+    assert not any("Suggested" in s.label for s in at.selectbox)                 # nothing left to decide
+    undo = next(s for s in at.selectbox if "Decided" in s.label)
+    undo.set_value(next(o for o in undo.options if "product_id" in o)).run()
+    next(b for b in at.button if b.label == "Undo decision").click().run()
+    assert list(db.list_relationships()["from_column"]) == ["customer_id"]
+    assert not at.exception

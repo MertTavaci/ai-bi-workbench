@@ -5,8 +5,8 @@ to practise Python, SQL, ETL, data quality and BI engineering.
 Built by an analyst learning to build analytical tools, with every feature checked against real data.
 
 **Status:** data preparation, SQL Workbench, AI-assisted SQL, DAX generation and a Power BI export package
-are implemented. Data modeling is in progress: key candidates and relationship detection are done; confirming
-relationships and a star schema suggestion are next.
+are implemented. Data modeling is in progress: key candidates, relationship detection and confirming
+relationships are done; a star schema suggestion is next.
 
 ## What it does today
 
@@ -35,6 +35,8 @@ relationships and a star schema suggestion are next.
   `customer_id` to `customers.id`) and whose values are found there; orphan rows (values missing from the key
   table, like `#N/A` from XLOOKUP) are counted with examples. Names must agree, so small numbers such as 1, 2, 3
   that overlap by chance are not linked.
+- Confirm or reject each suggested relationship; the decision is saved and can be undone. A rejected
+  link is not suggested again; a confirmed link stays listed with its current match figures (blank if it is no longer found).
 - Demo data: one click loads customers, products and sales with problems put in on purpose (spelling variants,
   repeated rows, blank revenue, quantities 0 / -2 / 99, orphans `C999` and `P099`).
 
@@ -112,7 +114,8 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 - Data modeling: key candidates are single columns only (no two-column keys) and are chosen partly from the
   column name, so a unique `Telefon No` can look like a key. Relationships need matching names: a generic
   `id` key needs a name that points to its table (`customer_id`, also from `dim_customer`), so `client_ref` to
-  `customers.id` is missed; confirming relationships and a star schema are not built yet (see Roadmap).
+  `customers.id` is missed; a link that is not suggested cannot be added by hand. A star schema suggestion is
+  not built yet (see Roadmap).
 - Power BI: the package is imported by hand and the generated DAX is not verified inside Power BI.
 - Sales measures are chosen from column names, so a column with an unusual name is missed, and an amount column
   that stays text (a CSV column with even one non-number in it, or an Excel cell stored as text) gets no total.
@@ -126,7 +129,7 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 1. Data preparation: upload, profiling, validity rules, reviewed cleaning (done)
 2. SQL Workbench with read-only validation (done)
 3. Claude API: schema-aware text-to-SQL with validation and user approval before execution (done)
-4. Data modeling: key candidates and relationship detection (done); confirming relationships, star schema
+4. Data modeling: key candidates, relationship detection, confirming relationships (done); star schema
    recommendations (in progress)
 5. Power BI: DAX measure generator, CSV/Parquet/Power Query export package (done)
 6. Hardening, documentation, demo dataset and video

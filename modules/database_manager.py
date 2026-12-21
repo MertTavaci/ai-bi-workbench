@@ -6,6 +6,7 @@ Layout
   meta.datasets catalogue of what was loaded and from where
   meta.bin      tables moved to the bin (hidden, restorable); the data stays in raw
   meta.query_history  created now, used in Phase 2
+  meta.relationships  links between tables the user confirmed or rejected on the Data Model page
 """
 from __future__ import annotations
 
@@ -113,6 +114,16 @@ class DatabaseManager:
                     sql_text VARCHAR NOT NULL,
                     saved_at TIMESTAMP DEFAULT current_timestamp
                 )""")
+            self._con.execute(f"""
+                CREATE TABLE IF NOT EXISTS {config.META_SCHEMA}.relationships (
+                    from_table  VARCHAR NOT NULL,
+                    from_column VARCHAR NOT NULL,
+                    to_table    VARCHAR NOT NULL,
+                    to_column   VARCHAR NOT NULL,
+                    status      VARCHAR NOT NULL,     -- 'confirmed' or 'rejected'
+                    decided_at  TIMESTAMP DEFAULT current_timestamp,
+                    PRIMARY KEY (from_table, from_column, to_table, to_column)
+                )""")
             # Defence in depth behind the SQL validator: the database itself may not read or write files
             # other than its own (read_csv, COPY, ATTACH...), and the setting cannot be switched back on.
             self._con.execute("SET enable_external_access = false")
@@ -209,6 +220,8 @@ class DatabaseManager:
             self._con.execute(f"DROP TABLE IF EXISTS {config.CLEAN_SCHEMA}.{quote_ident(table_name)} CASCADE")
             self._con.execute(f"DELETE FROM {config.META_SCHEMA}.transformations WHERE table_name = ?", [table_name])
             self._con.execute(f"DELETE FROM {config.META_SCHEMA}.validity_rules WHERE table_name = ?", [table_name])
+            self._con.execute(f"DELETE FROM {config.META_SCHEMA}.relationships WHERE from_table = ? OR to_table = ?",
+                              [table_name, table_name])
             self._con.execute(f"DELETE FROM {config.META_SCHEMA}.bin WHERE table_name = ?", [table_name])
             self._con.execute(f"DELETE FROM {config.META_SCHEMA}.datasets WHERE table_name = ?", [table_name])
 
@@ -293,6 +306,32 @@ class DatabaseManager:
             rules[col] = ({"type": "range", "min": num(lo), "max": num(hi)} if kind == "range"
                           else {"type": "allowed", "values": json.loads(allowed)})
         return rules
+
+    # ---- relationships the user decided on (Data Model page) ----
+    def save_relationship(self, from_table: str, from_column: str, to_table: str, to_column: str,
+                          status: str) -> None:
+        """Record a decision; a new decision on the same link replaces the old one."""
+        if status not in ("confirmed", "rejected"):
+            raise ValueError(f"status must be 'confirmed' or 'rejected', not {status!r}")
+        with self._lock:
+            self._con.execute(
+                f"INSERT OR REPLACE INTO {config.META_SCHEMA}.relationships "
+                "(from_table, from_column, to_table, to_column, status) VALUES (?, ?, ?, ?, ?)",
+                [from_table, from_column, to_table, to_column, status])
+
+    def list_relationships(self) -> pd.DataFrame:
+        with self._lock:
+            return self._con.execute(
+                f"SELECT from_table, from_column, to_table, to_column, status, decided_at "
+                f"FROM {config.META_SCHEMA}.relationships ORDER BY status, from_table, from_column").df()
+
+    def delete_relationship(self, from_table: str, from_column: str, to_table: str, to_column: str) -> None:
+        """Undo a decision: the link becomes a suggestion again."""
+        with self._lock:
+            self._con.execute(
+                f"DELETE FROM {config.META_SCHEMA}.relationships "
+                "WHERE from_table = ? AND from_column = ? AND to_table = ? AND to_column = ?",
+                [from_table, from_column, to_table, to_column])
 
     # ---- SQL Workbench: friendly views, guarded queries, history, saved queries ----
     def refresh_sql_views(self) -> pd.DataFrame:
