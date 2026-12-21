@@ -76,3 +76,13 @@ def test_turkish_and_power_bi_style_table_names():
     fact = pd.DataFrame({"customer_id": [1, 2, 3, 3]})
     assert ("fact_sales", "customer_id", "dim_customer", "id") in rels({"dim_customer": dim, "fact_sales": fact})
     assert rels({"a": pd.DataFrame({"id": [1, 2, 3]}), "s": pd.DataFrame({"age_no": [1, 2, 3, 3]})}) == {}
+
+
+def test_decided_relationships_are_not_suggested_again():
+    r = dm.find_relationships(demo_data.build_demo())
+    decided = pd.DataFrame([{"from_table": "sales", "from_column": "customer_id", "to_table": "customers",
+                             "to_column": "customer_id", "status": "rejected"}])
+    left = dm.undecided_relationships(r, decided)
+    assert list(left["from_column"]) == ["product_id"] and list(left.columns) == list(r.columns)
+    assert dm.undecided_relationships(r, decided.iloc[0:0]).equals(r)
+    assert list(dm.undecided_relationships(r.iloc[0:0], decided).columns) == list(r.columns)   # empty keeps columns

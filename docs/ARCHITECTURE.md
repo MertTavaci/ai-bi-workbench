@@ -31,7 +31,7 @@ Bağımlılık yönü: `ui -> modules -> config`. `modules` asla `ui`'ı import 
 |---|---|---|
 | `raw` | Yüklenen orijinal tablolar | Asla değişmez (R1) |
 | `clean` | Temizlenmiş kopyalar | Her seferinde `raw` + log'dan yeniden üretilir |
-| `meta` | `datasets`, `bin`, `transformations`, `validity_rules`, `query_history`, `saved_queries` | Uygulama durumu |
+| `meta` | `datasets`, `bin`, `transformations`, `validity_rules`, `query_history`, `saved_queries`, `relationships` | Uygulama durumu |
 | `main` | SQL dostu view'lar (`memnuniyet_1_5` gibi kolon adları) | SQL Workbench ve AI yalnızca bunları görür |
 
 `main.<tablo>` temizlenmiş kopya varsa onu, yoksa orijinali okur; `main.<tablo>_original` her zaman orijinali.

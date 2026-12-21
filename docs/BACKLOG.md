@@ -21,7 +21,6 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
-| BL-035 | P1 | Todo | A | Faz 4/3: ilişki onayı, `meta.relationships` | Kullanıcı önerilen ilişkiyi onaylar/reddeder; kalıcı saklanır. |
 | BL-036 | P2 | Todo | A | Faz 4/4: star schema önerisi + Power BI ilişki dokümantasyonu | Fact/dimension önerisi; pakete ilişkiler (README/model.md). |
 | BL-026 | P2 | Idea | U | Power BI doğrulamasının kalanı | Sohbet döneminde kısmi doğrulama yapıldı (eski kodla, çalışan anketi): paket import edildi, Total Rows = 150 ve bir ortalama = 4.4899 SQL ile aynı, yenileme sonrası düzeltmeler göründü. Doğrulanmayan: NPS, top-box, Evet %, Date tablosu ilişkisi, MoM. Güncel kodla tekrar edilince README'deki "not verified" ifadesi güncellenir. |
 | BL-027 | P2 | Idea | U | Gerçek API ile AI doğrulaması | Gerçek anahtarla bir soru, prompt gösterimi ve en az bir hata mesajı (ör. geçersiz anahtar). API, Claude Pro'dan ayrı faturalanır. |
@@ -77,3 +76,4 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-018 | 2026-12-21 | Faz 4 kararı verildi (D-14); iş BL-033…036 olarak bölündü. |
 | BL-033 | 2026-12-21 | Data Model sayfası, anahtar adayları; Power BI gibi büyük/küçük harfe duyarsız tekillik. (PR #15) |
 | BL-034 | 2026-12-21 | İlişki tespiti (ad uyumu + %80 değer kapsama, orphan sayısı ve örnekleri) ve tek tıkla demo veri (IDEA-08'in veri kısmı). |
+| BL-035 | 2026-12-21 | Önerilen ilişkiyi onayla/reddet/geri al; kararlar `meta.relationships`'te kalıcı, reddedilen tekrar önerilmez, tablo silinince kararları da silinir. |
