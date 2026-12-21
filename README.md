@@ -1,8 +1,16 @@
 # AI-Assisted BI Workbench
 
-A desktop-accessible web app for preparing data and querying it with SQL, built as a portfolio project
-to practise Python, SQL, ETL, data quality and BI engineering.
-Built by an analyst learning to build analytical tools, with every feature checked against real data.
+**A Streamlit + DuckDB app that takes a raw CSV or Excel file through profiling, cleaning, SQL analysis and data modeling to a Power BI-ready package, with an optional Claude API assistant that drafts SQL for review.**
+
+Portfolio project by **Mert Tavacı**, Statistics graduate (Mimar Sinan Fine Arts University) working towards Data / BI Analyst roles. [LinkedIn](https://www.linkedin.com/in/mert-tavaci)
+
+| Area | What this project shows |
+|---|---|
+| Data quality | Profiling, validity rules, Turkish-aware text consistency and typo checks; every fix is approved by the user and logged |
+| SQL | Read-only SQL Workbench over DuckDB; every query is validated with SQLGlot before it runs |
+| Data modeling | Key candidate detection and confirmed relationships between tables (star schema suggestion next) |
+| Power BI | DAX measure suggestions, a Power Query (M) script and a ready-to-import export package |
+| Engineering | Logic in `modules/` with no UI code, thin Streamlit `ui/`, pytest suite, CI with ruff |
 
 **Status:** data preparation, SQL Workbench, AI-assisted SQL, DAX generation and a Power BI export package
 are implemented. Data modeling is in progress: key candidates, relationship detection and confirming
