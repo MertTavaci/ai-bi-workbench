@@ -175,3 +175,22 @@ def test_table_names_ending_in_original_are_reserved_for_sql_views(db):
     db.load_dataframe(pd.DataFrame({"a": [1]}), "sales", "sales.csv")
     db.save_cleaned("sales", pd.DataFrame({"a": [2]}), pd.DataFrame())
     assert {"sales", "sales_original", "sales_original_2"} <= set(db.refresh_sql_views()["view"])
+
+
+def test_relationship_decisions_are_kept_changed_undone_and_deleted_with_a_table(db):
+    df = pd.DataFrame({"x": [1]})
+    for name in ("sales", "customers", "products"):
+        db.load_dataframe(df, name, f"{name}.csv")
+    db.save_relationship("sales", "customer_id", "customers", "customer_id", "confirmed")
+    db.save_relationship("sales", "product_id", "products", "product_id", "rejected")
+    got = db.list_relationships()
+    assert list(got.columns[:5]) == ["from_table", "from_column", "to_table", "to_column", "status"]
+    assert dict(zip(got["from_column"], got["status"])) == {"customer_id": "confirmed", "product_id": "rejected"}
+    db.save_relationship("sales", "product_id", "products", "product_id", "confirmed")   # a new decision replaces
+    assert len(db.list_relationships()) == 2 and set(db.list_relationships()["status"]) == {"confirmed"}
+    db.delete_relationship("sales", "product_id", "products", "product_id")              # undo
+    assert list(db.list_relationships()["from_column"]) == ["customer_id"]
+    with pytest.raises(ValueError):
+        db.save_relationship("sales", "x", "customers", "x", "maybe")
+    db.delete_dataset("customers")                                                        # either end removes it
+    assert db.list_relationships().empty
