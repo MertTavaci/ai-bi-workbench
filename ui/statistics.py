@@ -4,6 +4,7 @@ import streamlit as st
 
 import config
 from modules import data_profiling as prof
+from modules import interpretation as explain
 from modules import statistics as stat
 from modules.database_manager import DatabaseManager
 from modules.validation import validate
@@ -179,11 +180,19 @@ def _long(matrix: pd.DataFrame) -> pd.DataFrame:
                          for r in matrix.index for c in matrix.columns if pd.notna(matrix.loc[r, c])])
 
 
-def _result(r: dict, terms: dict | None = None) -> None:
+def _meaning(answers: list[tuple[str, str]]) -> None:
+    if answers:
+        with st.expander("What does this mean?", icon=":material/lightbulb:"):
+            for question, answer in answers:
+                st.markdown(f"**{question}**  \n{plain(answer)}")
+
+
+def _result(r: dict, answers: list[tuple[str, str]], terms: dict | None = None) -> None:
     """Headline sentence, tests and notes: the same place for every kind of comparison."""
     st.info(plain(r["headline"]))
     for note in r["notes"]:
         st.warning(plain(note))
+    _meaning(answers)
     if not r["tests"].empty:
         _table(r["tests"], terms)
 
@@ -227,6 +236,7 @@ def _one_column(df: pd.DataFrame, table: str, numbers: list[str], categories: li
         shape = stat.shape_text(d)
         if shape:
             st.markdown(shape)
+        _meaning(explain.explain_number(d, col, stat.is_rating(s)))
     rating = col in numbers and stat.is_rating(s)
     if col in categories or rating:
         freq = stat.frequencies(s)
@@ -290,7 +300,7 @@ def _two_columns(df: pd.DataFrame, table: str, numbers: list[str], categories: l
     _spelling_warning(df, [c for c in (a, b) if c in categories], rules)
     if a in numbers and b in numbers:
         r = stat.correlate(df, a, b)
-        _result(r, {"value": CORRELATION})
+        _result(r, explain.explain_correlation(r, a, b), {"value": CORRELATION})
         if r["points"].empty:
             return
         st.markdown(f"**Each dot is a row: {plain(a)} against {plain(b)}**", help="Dots that climb from left to right mean "
@@ -313,7 +323,7 @@ def _two_columns(df: pd.DataFrame, table: str, numbers: list[str], categories: l
                       if r["sampled"] else ""))
     elif a in categories and b in categories:
         r = stat.cross_table(df, a, b)
-        _result(r)
+        _result(r, explain.explain_cross(r, a, b))
         if r["counts"].empty:
             return
         ramp = [_colors()["mid"], "#1757ac"]
@@ -326,7 +336,7 @@ def _two_columns(df: pd.DataFrame, table: str, numbers: list[str], categories: l
     else:
         number, category = (a, b) if a in numbers else (b, a)
         r = stat.compare_groups(df, number, category)
-        _result(r)
+        _result(r, explain.explain_groups(r, number, category))
         if r["groups"].empty:
             return
         _means(r["groups"], number, category)

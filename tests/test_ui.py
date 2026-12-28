@@ -481,6 +481,7 @@ def test_two_columns_choose_the_test_from_the_kind_of_columns(a, b, expected):
     next(s for s in at.selectbox if s.label == "First column").set_value(a).run()
     next(s for s in at.selectbox if s.label == "Second column").set_value(b).run()
     assert not at.exception and any(expected in d.value.astype(str).to_string() for d in at.dataframe)
+    assert any(e.label == "What does this mean?" and len(e.markdown) == 4 for e in at.expander)
 
 
 def test_every_column_can_be_described_and_correlated():

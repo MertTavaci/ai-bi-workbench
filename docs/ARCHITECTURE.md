@@ -8,6 +8,7 @@ ui/                    İnce sayfalar: overview, data_explorer, statistics, data
 modules/               Mantık (Streamlit yok, unit-test'li)
   data_ingestion       bytes -> DataFrame; kodlama/ayırıcı tespiti, kolon adları, sessiz dönüşüm uyarıları
   data_profiling       özet, kolon profili, metin varyantları
+  interpretation       istatistik sonucunu sabit kurallarla günlük dile çevirir ("What does this mean?"); AI yok
   statistics           betimsel istatistik (IQR aykırı değer dahil), grup karşılaştırma, korelasyon, ki-kare (scipy);
                        test kolon türünden seçilir, hesaplanamayan p değeri uydurulmaz
   data_cleaning        kararları (operations) orijinal tabloya yeniden oynatır -> (cleaned, log)
