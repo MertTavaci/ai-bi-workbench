@@ -1,4 +1,6 @@
 """Small widgets shared by several pages."""
+import re
+
 import streamlit as st
 
 from modules import demo_data
@@ -6,14 +8,20 @@ from modules.database_manager import DatabaseManager
 
 STEPS = """
 1. **Data Explorer**: upload a CSV or Excel file, see its problems and approve the fixes. The original is never changed.
-2. **Data Model**: with two or more tables, confirm how they are linked.
-3. **SQL Workbench**: ask questions with SQL.
-4. **Power BI**: download the data with ready-made DAX measures.
+2. **Statistics**: describe the columns, compare groups and look for links between columns.
+3. **Data Model**: with two or more tables, confirm how they are linked.
+4. **SQL Workbench**: ask questions with SQL.
+5. **Power BI**: download the data with ready-made DAX measures.
 """
 
 
 def plural(n: int, word: str) -> str:
     return f"{n:,} {word}" if n == 1 else f"{n:,} {word}s"
+
+
+def plain(text: str) -> str:
+    """Data shown inside markdown: characters such as * or $ must not be read as formatting."""
+    return re.sub(r"([\\`*_{}\[\]()#+.!|~$<>:-])", r"\\\1", text)
 
 
 def pick_table(container, names: list[str], key: str) -> str:

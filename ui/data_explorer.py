@@ -1,5 +1,3 @@
-import re
-
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -20,7 +18,7 @@ from modules.validation import (
     validate,
 )
 from modules.validation import RULES as EXAMPLE_RULES
-from ui.common import pick_table, plural
+from ui.common import pick_table, plain, plural
 
 
 @st.dialog("Move to bin?")
@@ -180,14 +178,7 @@ def _inspect_section(db: DatabaseManager) -> None:
 
 def _columns_section(db: DatabaseManager, table: str, df: pd.DataFrame) -> None:
     st.dataframe(prof.profile_columns(df), width="stretch", hide_index=True)
-    stats, out = prof.numeric_stats(df), prof.outlier_summary(df)
-    if not stats.empty:
-        st.markdown("**Statistics of the number columns**")
-        st.dataframe(stats, width="stretch")
-    if not out.empty:
-        st.markdown("**Outliers**")
-        st.caption("IQR rule (1.5 x IQR). Outliers are candidates to review, not necessarily errors.")
-        st.dataframe(out, width="stretch", hide_index=True)
+    st.caption("Averages, outliers and tests are on the **Statistics** page.")
     with st.expander("Stored types in the database"):
         st.dataframe(db.get_schema(table), width="stretch", hide_index=True)
 
@@ -233,11 +224,6 @@ def _rules_editor(db: DatabaseManager, table: str, df: pd.DataFrame) -> None:
                 db.save_rules(table, new_rules)
                 st.session_state["flash"] = f"Saved {len(new_rules)} rule(s) for this table."
                 st.rerun()
-
-
-def _plain(text: str) -> str:
-    """Data shown inside markdown: characters such as * or $ must not be read as formatting."""
-    return re.sub(r"([\\`*_{}\[\]()#+.!|~$<>:-])", r"\\\1", text)
 
 
 KEEP_ALL = "Keep all copies (flagged)"
@@ -488,15 +474,15 @@ def _lost_corrections(choices: list[dict], corrected: dict) -> list[str]:
             new = corrected.get((int(r["excel_row"]), col))
             if new is None:
                 continue
-            what = (f"Row {r['excel_row']}, {_plain(col)}: {_plain(repr(r['value']))} is already "
-                    f"{_plain(repr(new))}.")
+            what = (f"Row {r['excel_row']}, {plain(col)}: {plain(repr(r['value']))} is already "
+                    f"{plain(repr(new))}.")
             effect = ("Dropping deletes the whole row, with its other answers." if code == "rule_drop"
                       else "Excluding it leaves the cell blank.")
         else:
             n = sum(c == col for _, c in corrected)
             if not n:
                 continue
-            what = f"{_plain(col)}: {plural(n, 'value')} already corrected."
+            what = f"{plain(col)}: {plural(n, 'value')} already corrected."
             effect = ("Dropping deletes those whole rows, with their other answers." if code == "rule_drop"
                       else "Excluding leaves those cells blank.")
         lines.append(f"{what} {effect}")
@@ -628,7 +614,7 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
         if len(counts) > config.SPELLINGS_IN_LABEL:
             found += f" and {len(counts) - config.SPELLINGS_IN_LABEL} more"
         left, right = st.columns(2, vertical_alignment="center")
-        left.markdown(f"**{_plain(g['column'])}**: {_plain(found)}")
+        left.markdown(f"**{plain(g['column'])}**: {plain(found)}")
         keep = right.selectbox(
             f"{g['column']}, group {i + 1}: which spelling should be kept?", options, label_visibility="collapsed",
             index=options.index(preferred[0]) if preferred else 0, key=f"keep_{table}_{i}",
@@ -641,8 +627,8 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
         st.caption("Rare spellings that look very similar to another value. They are only suggestions: two real names "
                    "can also look alike, so check each one.")
     for i, t in enumerate(typos):
-        if st.checkbox(f"**{_plain(t['column'])}**: change {_plain(repr(t['value']))} ({plural(t['rows'], 'row')}) to "
-                       f"{_plain(repr(t['suggestion']))} "
+        if st.checkbox(f"**{plain(t['column'])}**: change {plain(repr(t['value']))} ({plural(t['rows'], 'row')}) to "
+                       f"{plain(repr(t['suggestion']))} "
                        f"({plural(t['suggestion_rows'], 'row')}, {t['why']})", value=False, key=f"typo_{table}_{i}"):
             # every spelling of the typo ('Yazılm', 'yazılm ') goes to the target, written the way it was
             # chosen in the spelling groups above; added after them, so they cannot undo it

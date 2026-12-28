@@ -4,10 +4,12 @@
 
 ```
 app.py                 Streamlit giriş noktası, sayfa yönlendirme, tek paylaşılan DatabaseManager (@st.cache_resource)
-ui/                    İnce sayfalar: overview, data_explorer, data_model, sql_workbench, powerbi
+ui/                    İnce sayfalar: overview, data_explorer, statistics, data_model, sql_workbench, powerbi, help_page
 modules/               Mantık (Streamlit yok, unit-test'li)
   data_ingestion       bytes -> DataFrame; kodlama/ayırıcı tespiti, kolon adları, sessiz dönüşüm uyarıları
-  data_profiling       özet, kolon profili, IQR aykırı değer, metin varyantları
+  data_profiling       özet, kolon profili, metin varyantları
+  statistics           betimsel istatistik (IQR aykırı değer dahil), grup karşılaştırma, korelasyon, ki-kare (scipy);
+                       test kolon türünden seçilir, hesaplanamayan p değeri uydurulmaz
   data_cleaning        kararları (operations) orijinal tabloya yeniden oynatır -> (cleaned, log)
   validation           geçerlilik kuralları (aralık / izinli değerler) ve kural editörü yardımcıları
   database_manager     TÜM DuckDB erişimi (R5)

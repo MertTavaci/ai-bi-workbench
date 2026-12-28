@@ -8,7 +8,7 @@ def render(db: DatabaseManager) -> None:
     st.title("Overview")
     datasets = db.list_datasets()
     if datasets.empty:
-        st.markdown("From a raw file to a Power BI-ready package, in four steps:")
+        st.markdown("From a raw file to a Power BI-ready package, step by step:")
         st.markdown(STEPS)
         st.info("Nothing loaded yet. Upload a file on the **Data Explorer** page, or try the demo data.")
         demo_button(db)

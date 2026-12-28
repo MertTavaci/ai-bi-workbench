@@ -27,14 +27,6 @@ def test_column_profile_missing_and_unique():
     assert cp.loc["id", "unique"] == 5
 
 
-def test_outliers_flag_the_big_value():
-    # Two huge values would inflate Q3 and hide each other (masking), so use one.
-    df = pd.DataFrame({"amount": [10, 12, 11, 13, 12, 11, 1000], "id": range(7)})
-    out = p.outlier_summary(df).set_index("column")
-    assert out.loc["amount", "outliers"] == 1
-    assert out.loc["id", "outliers"] == 0
-
-
 def test_numeric_columns_exclude_bool_and_text():
     df = pd.DataFrame({"n": [1, 2], "b": [True, False], "t": ["x", "y"]})
     assert p.numeric_columns(df) == ["n"]
@@ -49,7 +41,6 @@ def test_empty_frame_does_not_crash():
     df = pd.DataFrame({"a": pd.Series([], dtype="float64")})
     assert p.table_summary(df)["rows"] == 0
     assert p.profile_columns(df).loc[0, "missing_pct"] == 0.0
-    assert p.outlier_summary(df).empty
 
 
 def test_text_variants_spaces_and_case():
