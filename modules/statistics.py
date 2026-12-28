@@ -285,6 +285,9 @@ def compare_groups(df: pd.DataFrame, number: str, category: str) -> dict:
     else:
         verdict = f"No clear difference in {number} between the {category} groups. Chance alone could explain it"
     result["lead"] = {"p": float(lead[3]), "size": "" if np.isnan(lead[5]) else size_word(lead[5], lead[6])}
+    if lead is rows[1]:                          # what the rank test compares; the means can point the other way
+        ranks = np.split(stats.rankdata(everything), np.cumsum([len(x) for x in samples])[:-1])
+        result["lead"]["mean_ranks"] = pd.Series([x.mean() for x in ranks], index=names)
     size = "" if np.isnan(lead[5]) else f"; the effect is {size_word(lead[5], lead[6])}"
     result["headline"] = f"{verdict} ({lead[0]}, {p_text(lead[3])}{size}).{difference}"
     return result
