@@ -8,7 +8,7 @@ from modules import statistics as stat
 from modules.database_manager import DatabaseManager
 from modules.validation import validate
 from ui.common import demo_button, pick_table, plain, plural
-from ui.style import is_dark, page_title
+from ui.style import follow_theme, is_dark, page_title
 
 ALL, ONE, TWO, MATRIX = "All columns", "One column", "Two columns", "Correlations"
 LEVEL = f"{100 * (1 - config.STATS_ALPHA):.0f}%"
@@ -381,6 +381,7 @@ def _correlations(df: pd.DataFrame, table: str, numbers: list[str], categories: 
 
 def render(db: DatabaseManager) -> None:
     page_title("Statistics")
+    follow_theme()
     datasets = db.list_datasets()
     if datasets.empty:
         st.info("Upload a file on the **Data Explorer** page, or load the demo data, to start.")

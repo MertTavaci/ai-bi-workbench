@@ -15,11 +15,26 @@ PAGE_LOOK = {
 
 CSS = """
 <style>
-  :root {%(tones)s --page: %(page)s; --good: %(good)s; --warn: %(warn)s;}
+  /* light-dark(light, dark): the browser picks, so a switch of the theme shows at once */
+  :root {--page: %(page)s; --good: light-dark(#008a17, #34d17b); --warn: light-dark(#a66e00, #f5b83d);
+     --ink: light-dark(#18181b, #ededef); --quiet: light-dark(#63636b, #a0a0a8);
+     --line: light-dark(rgba(0,0,0,.10), rgba(255,255,255,.09)); --card: light-dark(#ffffff, #121214);
+     --hover: light-dark(rgba(0,0,0,.035), rgba(255,255,255,.04)); --raised: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.08));
+     --chosen: light-dark(#ffffff, #2a2a2f);}
   .block-container {padding-top: 3rem; max-width: 1180px;}
   h1, h2, h3 {letter-spacing: -.022em;}
   textarea[aria-label="SQL"] {font-family: "Cascadia Code", Consolas, monospace; font-size: .85rem;}
   [data-testid="stHeader"] {background: transparent;}
+
+  /* Streamlit's own menu, reduced to its light/dark switch */
+  [data-testid="stMainMenuButton"] svg {display: none;}
+  [data-testid="stMainMenuButton"]::before {content: "contrast"; font: 400 1.25rem/1 "Material Symbols Rounded"; color: var(--quiet);
+     font-feature-settings: "liga";}
+  [data-testid="stMainMenuButton"]:hover::before {color: var(--ink);}
+  [data-testid="stMainMenuDivider"], [data-testid="stMainMenuItem-print"], [data-testid="stMainMenuItem-recordScreencast"],
+  [data-testid="stMainMenuPopover"] > div > :not([data-testid="stMainMenuList"]) {display: none;}
+
+  [class*="st-key-follow_theme"] {display: none;}      /* no gap for the invisible part of follow_theme() */
 
   /* help: small and quiet */
   [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {font-size: .78rem; line-height: 1.45;}
@@ -80,24 +95,38 @@ CSS = """
 </style>
 """
 
-# Neutral greys: text, quiet text, hairlines, and the few surfaces.
-TONES = {
-    True: "--ink: #ededef; --quiet: #a0a0a8; --line: rgba(255,255,255,.09); --card: #121214; --hover: rgba(255,255,255,.04);"
-          " --raised: rgba(255,255,255,.08); --chosen: #2a2a2f;",
-    False: "--ink: #18181b; --quiet: #63636b; --line: rgba(0,0,0,.10); --card: #ffffff; --hover: rgba(0,0,0,.035);"
-           " --raised: rgba(0,0,0,.06); --chosen: #ffffff;",
+# Asks for a rerun when the browser's theme is not the one Python drew the charts for. Streamlit switches the theme in the
+# browser only, without a rerun, so the charts would keep the colours of the old theme.
+FOLLOW_THEME = """
+let asked = null;
+export default function({data, setTriggerValue}) {
+  const app = document.querySelector('[data-testid="stApp"]');
+  const check = () => {
+    const now = getComputedStyle(app).colorScheme;
+    if (now === data.drawn) asked = null;
+    else if (now !== asked) { asked = now; setTriggerValue("theme", now); }
+  };
+  const watch = new MutationObserver(check);
+  watch.observe(app, {attributes: true, attributeFilter: ["class"]});
+  check();
+  return () => watch.disconnect();
 }
+"""
 
 
 def is_dark() -> bool:
     return getattr(st.context.theme, "type", None) == "dark"
 
 
+def follow_theme() -> None:
+    """Rerun when the user switches between light and dark: for pages whose colours are chosen in Python (charts)."""
+    st.components.v2.component("follow_theme", js=FOLLOW_THEME)(
+        key="follow_theme", data={"drawn": "dark" if is_dark() else "light"}, on_theme_change=lambda: None)
+
+
 def apply(page: str) -> None:
-    dark = is_dark()
-    st.markdown(CSS % {"page": PAGE_LOOK[page][1 if dark else 2], "good": "#34d17b" if dark else "#008a17",
-                       "warn": "#f5b83d" if dark else "#a66e00",
-                       "tones": TONES[dark]}, unsafe_allow_html=True)
+    _, dark, light = PAGE_LOOK[page]
+    st.markdown(CSS % {"page": f"light-dark({light}, {dark})"}, unsafe_allow_html=True)
 
 
 def menu_label(page: str) -> str:

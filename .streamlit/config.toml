@@ -3,8 +3,8 @@
 maxUploadSize = 50
 
 [client]
-# Hides "Deploy" and other developer menus.
-toolbarMode = "minimal"
+# Hides "Deploy" and other developer menus, keeps the light/dark switch ("minimal" would hide that too).
+toolbarMode = "viewer"
 
 # Neutral greys with blue only for selected items. Colours per page: ui/style.py.
 # The fonts are part of Windows 11 and macOS: nothing is downloaded.
