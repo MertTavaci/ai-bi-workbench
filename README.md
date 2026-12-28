@@ -40,6 +40,7 @@ All pictures show the built-in demo data (**Load demo data** on the Overview pag
   as row 1; blank lines before the header or at the end are ignored
 - Profiling: types, missing values, duplicates, IQR outliers, descriptive statistics
 - Warnings for values pandas would otherwise change silently (text-stored numbers, `N/A` read as blank)
+- An Excel column that mixes numbers, dates and text is kept as text, with a warning naming the rows to check
 - Validity rules (for example "satisfaction must be 1 to 5") with violations highlighted by Excel row number
 - Text consistency check: finds `Antalya ` vs `Antalya`, `ISTANBUL` vs `İstanbul` (Turkish casing aware)
 - Possible typos: a rare spelling very similar to another value (`Yazılm` vs `Yazılım`) is suggested as a fix,
