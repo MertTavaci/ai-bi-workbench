@@ -54,7 +54,7 @@ def _can_be_a_key(s: pd.Series) -> bool:
 
 
 def _distinct_as_power_bi_sees_it(s: pd.Series) -> int:
-    """Power BI matches text in relationships ignoring case (and, very likely, leading/trailing spaces), but it does
+    """Power BI matches text in relationships ignoring case and trailing spaces (seen in Power BI Desktop), but it does
     tell accents apart, so 'A ' and 'a' are one value there while 'Şile' and 'Sile' are two."""
     if is_integer_dtype(s) or is_float_dtype(s):
         return s.nunique()

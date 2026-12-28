@@ -131,7 +131,8 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
   `id` key needs a name that points to its table (`customer_id`, also from `dim_customer`), so `client_ref` to
   `customers.id` is missed; a link that is not suggested cannot be added by hand. Each package holds one table;
   `model.md` describes the relationships, which are created by hand in Power BI.
-- Power BI: the package is imported by hand and the generated DAX is not verified inside Power BI.
+- Power BI: the package is imported by hand. On 2026-12-28 the generated Power Query scripts and measures were run in
+  Power BI Desktop on the demo model and a small made-up survey, and matched SQL; measures for your own data are not run by the app.
 - Sales measures are chosen from column names, so a column with an unusual name is missed, and an amount column
   that stays text (a CSV column with even one non-number in it, or an Excel cell stored as text) gets no total.
 - In a CSV, a text column is read as decimal-comma numbers only if every value is one, and a note names it.

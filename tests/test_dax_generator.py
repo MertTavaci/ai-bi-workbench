@@ -210,7 +210,7 @@ def test_order_number_names_including_joined_words(name):
 def test_true_false_column_gets_a_share_measure():
     df = pd.DataFrame({"ok": pd.array([True, None, False, True], dtype="boolean")})
     m = by_name(d.generate_measures(df, "t"))
-    assert m["True % (ok)"].dax == "DIVIDE(CALCULATE(COUNTROWS('t'), 't'[ok] = TRUE()), COUNT('t'[ok]))"
+    assert m["True % (ok)"].dax == "DIVIDE(CALCULATE(COUNTROWS('t'), 't'[ok] = TRUE()), COUNTA('t'[ok]))"
 
 
 def test_numeric_id_columns_are_counted_not_averaged():
