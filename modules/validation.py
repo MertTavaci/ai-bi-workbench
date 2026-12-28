@@ -9,6 +9,8 @@ import re
 import numpy as np
 import pandas as pd
 
+from modules.data_cleaning import apply_operations
+
 # EXAMPLE rules for the NPS survey file. Real rules are saved per table in the database
 # (Rules tab); the app offers these as a one-click starting point.
 RULES = {
@@ -81,6 +83,19 @@ def validate(df: pd.DataFrame, rules: dict = RULES) -> pd.DataFrame:
         return pd.DataFrame(columns=REPORT_COLUMNS)
     report = pd.concat(found, ignore_index=True)
     return report.sort_values(["excel_row", "column"], na_position="first").reset_index(drop=True)[REPORT_COLUMNS]
+
+
+def text_corrections(df: pd.DataFrame, report: pd.DataFrame, ops: list[dict], rules: dict) -> dict:
+    """Violations that the approved Text check fixes already correct: {(excel_row, column): corrected value}.
+    The report is made on the ORIGINAL table, so it still lists 'Hayir' after Text check has changed it to 'Hayır'."""
+    text_ops = [o for o in ops if o["op"] == "replace_text"]
+    if not text_ops or report.empty:
+        return {}
+    fixed, _ = apply_operations(df, text_ops)               # text fixes only: no row moves
+    left = validate(fixed, rules)
+    left = set(zip(left["excel_row"], left["column"]))
+    return {(int(row), col): fixed[col].iloc[int(row) - 2]
+            for row, col in zip(report["excel_row"], report["column"]) if (row, col) not in left}
 
 
 # ---- rules editor helpers (pure functions, easy to test) ----

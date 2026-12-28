@@ -28,7 +28,7 @@ def _page(page_name: str, with_data: bool) -> None:
 
     from modules.data_ingestion import ingest_file
     from modules.database_manager import DatabaseManager
-    from ui import data_explorer, data_model, overview, powerbi, sql_workbench
+    from ui import data_explorer, data_model, help_page, overview, powerbi, sql_workbench
 
     if "db" not in st.session_state:
         db = DatabaseManager(":memory:")
@@ -50,11 +50,11 @@ def _page(page_name: str, with_data: bool) -> None:
                 db.save_rules(name, {"Memnuniyet (1-5)": {"type": "range", "min": 1, "max": 5}})
         st.session_state["db"] = db
     pages = {"overview": overview, "data_explorer": data_explorer, "data_model": data_model,
-             "sql_workbench": sql_workbench, "powerbi": powerbi}
+             "sql_workbench": sql_workbench, "powerbi": powerbi, "help": help_page}
     pages[page_name].render(st.session_state["db"])
 
 
-PAGES = ["overview", "data_explorer", "data_model", "sql_workbench", "powerbi"]
+PAGES = ["overview", "data_explorer", "data_model", "sql_workbench", "powerbi", "help"]
 
 
 @pytest.mark.parametrize("with_data", [False, True], ids=["empty", "survey"])
@@ -384,3 +384,74 @@ def test_a_typo_with_a_space_is_one_problem_and_its_label_shows_the_raw_text():
     assert _cards(at)["Text check"] == "1"
     box = next(c for c in at.checkbox if "Yazılm" in c.label)
     assert "p\\_\\[x\\]" in box.label and "\\$Yazılm" in box.label     # escaped: not read as formatting or a formula
+
+
+# ---------- user feedback, 2026-12-28 ----------
+def _feedback_page() -> None:
+    import pandas as pd
+    import streamlit as st
+
+    from modules.database_manager import DatabaseManager
+    from ui import data_explorer
+
+    if "db" not in st.session_state:
+        db = DatabaseManager(":memory:")
+        df = pd.DataFrame({"no": [f"Ç{i}" for i in range(8)], "Eğitim": ["Evet", "Hayir", "Hayır", "evet"] * 2})
+        db.load_dataframe(pd.concat([df, df.iloc[[4, 6, 7]]], ignore_index=True), "t", "t.csv")
+        db.save_rules("t", {"Eğitim": {"type": "allowed", "values": ["Evet", "Hayır"]}})
+        st.session_state["db"] = db
+    data_explorer.render(st.session_state["db"])
+
+
+def _button(at, text):
+    return next(b for b in at.button if text in b.label)
+
+
+def test_one_click_gives_every_duplicate_group_the_same_choice():
+    at = AppTest.from_function(_feedback_page, default_timeout=60).run()
+    actions = lambda: list(next(d.value for d in at.dataframe if "copies" in d.value.columns)["action"])  # noqa: E731
+    assert actions() == ["Keep all copies (flagged)"] * 3
+    at.button(key="dups_all_first_t").click().run()
+    assert actions() == ["Keep first, drop repeats"] * 3
+    db = at.session_state["db"]
+    assert not db.has_cleaned("t")                                       # nothing changes before Apply
+    at.button(key="apply_dups_t").click().run()
+    assert not at.exception and len(db.get_cleaned("t")) == 8
+    at.button(key="dups_all_keep_t").click().run()
+    at.button(key="apply_dups_t").click().run()
+    assert not at.exception and len(db.get_cleaned("t")) == 11
+
+
+def test_dropping_a_row_that_text_check_already_corrected_needs_a_confirmation():
+    from modules import data_cleaning as clean
+    at = AppTest.from_function(_feedback_page, default_timeout=60).run()
+    db = at.session_state["db"]
+    raw = db.get_table("t")
+    db.save_cleaned("t", *clean.apply_operations(raw, [{"op": "rule_drop", "row": 3, "column": "Eğitim"}]))
+    at.run()
+    assert not at.warning or not any("already corrected" in w.value for w in at.warning)      # not corrected yet
+    _button(at, "Approve and create cleaned table").click().run()
+    assert any("Still dropped" in w.value and "row 3" in w.value for w in at.warning)         # said right away
+    warning = next(w.value for w in at.warning if "already corrected" in w.value)
+    assert "Row 3" in warning and "'Hayır'" in warning and "whole row" in warning
+    assert at.button(key="apply_rules_t").disabled
+    next(c for c in at.checkbox if "do it anyway" in c.label).check().run()
+    assert not at.exception and not at.button(key="apply_rules_t").disabled
+
+
+def test_only_drop_and_blank_on_a_corrected_value_are_warned_about():
+    from ui.data_explorer import _lost_corrections
+    corrected = {(3, "Eğitim"): "Hayır"}
+    row = {"excel_row": 3, "column": "Eğitim", "value": "Hayir", "action": "Drop whole row"}
+    assert len(_lost_corrections([row, {**row, "excel_row": 5}], corrected)) == 1
+    assert "blank" in _lost_corrections([{**row, "action": "Exclude value (set blank)"}], corrected)[0]
+    assert _lost_corrections([{**row, "action": "Keep flagged"}, {**row, "action": "Replace with value"}], corrected) == []
+    per_column = {"column": "Eğitim", "violations": 600, "action": "Drop whole row"}
+    assert "1 value already corrected" in _lost_corrections([per_column], corrected)[0]
+
+
+def test_help_is_its_own_page_and_not_on_the_overview():
+    at = AppTest.from_function(_page, args=("overview", True), default_timeout=60).run()
+    assert not at.expander and not any("on this computer" in m.value for m in at.markdown)
+    at = AppTest.from_function(_page, args=("help", True), default_timeout=60).run()
+    assert any("on this computer" in m.value for m in at.markdown)

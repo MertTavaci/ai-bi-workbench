@@ -100,3 +100,15 @@ def test_rules_editor_rejects_rules_a_true_false_column_cannot_meet():
 def test_allowed_rule_on_a_plain_bool_column():
     df = pd.DataFrame({"ok": [True, False, True]})                    # DuckDB returns bool when nothing is blank
     assert validate(df, {"ok": {"type": "allowed", "values": ["Evet"]}})["excel_row"].tolist() == [3]
+
+
+def test_text_corrections_lists_only_values_that_now_follow_the_rule():
+    from modules.validation import text_corrections
+    df = pd.DataFrame({"Eğitim": ["Evet", "Hayir", "evet", "belki"], "puan": [1, 9, 3, 4]})
+    rules = {"Eğitim": {"type": "allowed", "values": ["Evet", "Hayır"]}, "puan": {"type": "range", "min": 1, "max": 5}}
+    ops = [{"op": "replace_text", "column": "Eğitim", "old": "Hayir", "new": "Hayır"},
+           {"op": "replace_text", "column": "Eğitim", "old": "belki", "new": "Belki"},     # still not allowed
+           {"op": "rule_drop", "row": 3, "column": "Eğitim"}]                               # must not shift the rows
+    report = validate(df, rules)
+    assert text_corrections(df, report, ops, rules) == {(3, "Eğitim"): "Hayır"}
+    assert text_corrections(df, report, [], rules) == {}

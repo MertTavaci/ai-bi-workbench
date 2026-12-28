@@ -49,6 +49,8 @@ All pictures show the built-in demo data (**Load demo data** on the Overview pag
 **Cleaning with review and approval**
 - The original upload is never modified; cleaning creates a separate cleaned copy
 - For each issue the user chooses: keep flagged, set blank, replace with a value, or drop the row
+- Repeated rows: one click gives every group the same choice; single groups can still be changed before applying
+- A value that Text check has already corrected is marked in Rules, and dropping its row asks for a confirmation
 - Every change is written to a transformation log and can be replayed from the original
 
 **Data Model**

@@ -4,6 +4,13 @@ import streamlit as st
 from modules import demo_data
 from modules.database_manager import DatabaseManager
 
+STEPS = """
+1. **Data Explorer**: upload a CSV or Excel file, see its problems and approve the fixes. The original is never changed.
+2. **Data Model**: with two or more tables, confirm how they are linked.
+3. **SQL Workbench**: ask questions with SQL.
+4. **Power BI**: download the data with ready-made DAX measures.
+"""
+
 
 def plural(n: int, word: str) -> str:
     return f"{n:,} {word}" if n == 1 else f"{n:,} {word}s"
