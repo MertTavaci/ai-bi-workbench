@@ -1,3 +1,5 @@
+import re
+
 import pandas as pd
 import pytest
 
@@ -35,7 +37,7 @@ def test_quoting_helpers():
 def test_expected_measures_for_a_survey_table():
     m = by_name(d.generate_measures(survey(), "test_6", RULES))
     assert m["Total Rows"].dax == "COUNTROWS('test_6')"
-    assert m["Distinct Katılımcı No"].dax == "DISTINCTCOUNT('test_6'[Katılımcı No])"
+    assert m["Distinct Katılımcı No"].dax == "DISTINCTCOUNTNOBLANK('test_6'[Katılımcı No])"
     assert m["Average Memnuniyet (1-5)"].dax == "AVERAGE('test_6'[Memnuniyet (1-5)])"
     assert "Missing Memnuniyet (1-5)" in m and "Missing Tavsiye (0-10)" not in m      # only where blanks exist
     assert "Top-box % (Memnuniyet (1-5))" in m
@@ -114,7 +116,7 @@ def test_sales_table_gets_revenue_orders_and_average_order_value():
     assert m["Total revenue"].dax == "SUM('sales'[revenue])"
     assert m["Total quantity"].dax == "SUM('sales'[quantity])"
     assert "Total unit_price" not in m                    # adding up unit prices means nothing
-    assert m["Total Orders"].dax == "DISTINCTCOUNT('sales'[order_id])"
+    assert m["Total Orders"].dax == "DISTINCTCOUNTNOBLANK('sales'[order_id])"
     assert m["Average Order Value"].dax == "DIVIDE([Total revenue], [Total Orders])"
     assert m["Average Order Value"].requires == ["Total revenue", "Total Orders"]
 
@@ -136,7 +138,7 @@ def test_turkish_sales_column_names():
     m = by_name(d.generate_measures(df, "satis"))
     assert m["Total SATIŞ TUTARI"].dax == "SUM('satis'[SATIŞ TUTARI])"
     assert m["Total Adet"].dax == "SUM('satis'[Adet])"
-    assert m["Total Orders"].dax == "DISTINCTCOUNT('satis'[Fatura No])"
+    assert m["Total Orders"].dax == "DISTINCTCOUNTNOBLANK('satis'[Fatura No])"
 
 
 def test_without_an_order_column_average_order_value_says_it_assumes_one_row_per_order():
@@ -180,7 +182,7 @@ def test_only_real_revenue_columns_are_summed(cols, revenue):
 ])
 def test_only_an_order_number_column_counts_orders(extra):
     df = pd.concat([pd.DataFrame(extra), sales()], axis=1)       # the decoy comes before order_id
-    assert by_name(d.generate_measures(df, "s"))["Total Orders"].dax == "DISTINCTCOUNT('s'[order_id])"
+    assert by_name(d.generate_measures(df, "s"))["Total Orders"].dax == "DISTINCTCOUNTNOBLANK('s'[order_id])"
 
 
 def test_average_order_value_names_the_columns_it_guessed():
@@ -202,10 +204,55 @@ def test_summable_column_names(name, kind):
 @pytest.mark.parametrize("name", ["OrderID", "OrderNo", "InvoiceID", "TransactionID", "Order No", "Sipariş Numarası"])
 def test_order_number_names_including_joined_words(name):
     df = pd.DataFrame({name: ["a", "a", "b", "c", "d", "e"], "Revenue": [1.0] * 6})
-    assert by_name(d.generate_measures(df, "s"))["Total Orders"].dax == f"DISTINCTCOUNT('s'[{name}])"
+    assert by_name(d.generate_measures(df, "s"))["Total Orders"].dax == f"DISTINCTCOUNTNOBLANK('s'[{name}])"
 
 
 def test_true_false_column_gets_a_share_measure():
     df = pd.DataFrame({"ok": pd.array([True, None, False, True], dtype="boolean")})
     m = by_name(d.generate_measures(df, "t"))
     assert m["True % (ok)"].dax == "DIVIDE(CALCULATE(COUNTROWS('t'), 't'[ok] = TRUE()), COUNT('t'[ok]))"
+
+
+def test_numeric_id_columns_are_counted_not_averaged():
+    df = sales().assign(order_id=[1001 + i // 2 for i in range(12)], **{"Müşteri No": [1, 2, 3] * 4})
+    m = by_name(d.generate_measures(df, "s"))
+    assert "Average order_id" not in m and "Average Müşteri No" not in m
+    assert m["Distinct Müşteri No"].dax == "DISTINCTCOUNTNOBLANK('s'[Müşteri No])"
+    assert not any("Müşteri No" in n and "%" in n for n in m)              # 1-3 in an ID is not a rating scale
+
+
+@pytest.mark.parametrize("col", ["number_of_children", "Not", "notes_score"])
+def test_real_numbers_with_id_like_letters_keep_their_average(col):
+    assert f"Average {col}" in by_name(d.generate_measures(pd.DataFrame({col: [40, 55, 70, 70]}), "s"))
+
+
+def test_a_range_rule_means_the_column_is_a_real_number():
+    df = pd.DataFrame({"Puan No": [1, 2, 3, 4, 5]})
+    m = by_name(d.generate_measures(df, "s", {"Puan No": {"type": "range", "min": 1, "max": 5}}))
+    assert "Average Puan No" in m
+
+
+def test_tables_of_one_model_never_share_a_measure_name():
+    """Power BI allows a measure name only once in the whole model."""
+    from modules import demo_data
+    tables = {**demo_data.build_demo(), "returns": sales()}
+    seen = {}
+    for name, df in tables.items():
+        others = [c for n, other in tables.items() if n != name for c in other.columns]
+        ms = d.generate_measures(df, name, {}, other_columns=others)
+        known = {m.name for m in ms}
+        for m in ms:
+            if m.kind == "measure":
+                assert m.name.casefold() not in seen, (name, m.name, seen.get(m.name.casefold()))
+                seen[m.name.casefold()] = name
+            refs = set(re.findall(r"(?<!['\w])\[([^\]]+)\]", m.dax)) - {"Date"}
+            assert refs <= known                                           # references use the final names
+            assert {r for r in m.requires if not r.startswith("'")} <= known | {name}
+    assert seen["total rows (sales)"] == "sales" and seen["average unit_price (products)"] == "products"
+
+
+def test_a_table_on_its_own_keeps_the_short_names():
+    m = by_name(d.generate_measures(sales(), "sales"))
+    assert "Total Rows" in m and "Total revenue" in m
+    m = by_name(d.generate_measures(sales(), "sales", other_columns=["city"]))
+    assert "Total Rows (sales)" in m and "Total revenue" in m              # only names that can repeat change

@@ -38,6 +38,12 @@ def looks_like_id(column: str) -> bool:
     return any(_is_id_word(t) for t in tokens)
 
 
+def name_ends_like_id(column: str) -> bool:
+    """Stricter: the last word is the ID word ('order_id', 'Müşteri No'), so 'number_of_children' is not one."""
+    tokens = _tokens(column)
+    return bool(tokens) and _is_id_word(tokens[-1])
+
+
 def _can_be_a_key(s: pd.Series) -> bool:
     """Whole numbers or text. Decimals, dates and TRUE/FALSE are unique only by accident."""
     if is_bool_dtype(s):

@@ -60,6 +60,9 @@ a star schema suggestion.
 **Power BI export**
 - Suggests DAX measures from the shape of the data: row and distinct-ID counts, averages, blanks, top-box %
   for rating scales, NPS for 0-10 scales, yes/no and TRUE/FALSE shares, and a Date table with month-over-month measures.
+- Number columns named like an ID (`order_id`, `Müşteri No`) are counted, not averaged; a saved range rule overrides this
+- For tables linked by a confirmed relationship, measure names that could repeat end with the table name
+  (`Total Rows (sales)`), because Power BI allows a measure name only once per model
   Sales tables (recognised by column names such as revenue, amount, quantity, order or Turkish tutar, satış, adet,
   fatura) also get totals, Total Orders, Average Order Value and the monthly change in revenue
 - Each measure comes with an explanation and its assumptions; choosing a measure also includes the measures it

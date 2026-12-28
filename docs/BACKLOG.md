@@ -77,3 +77,4 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-034 | 2026-12-21 | İlişki tespiti (ad uyumu + %80 değer kapsama, orphan sayısı ve örnekleri) ve tek tıkla demo veri (IDEA-08'in veri kısmı). |
 | BL-035 | 2026-12-21 | Önerilen ilişkiyi onayla/reddet/geri al; kararlar `meta.relationships`'te kalıcı, reddedilen tekrar önerilmez, tablo silinince kararları da silinir. |
 | BL-036 | 2026-12-21 | Onaylı ilişkilerden fact/dimension/snowflake rolleri; Power BI paketine `model.md` (roller, ilişkiler, kardinalite, tek yön filtre, oluşturma adımları). Faz 4 tamamlandı. |
+| BL-037 | 2026-12-28 | DAX: bağlı tablolarda ölçü adları model genelinde tekil (`Total Rows (sales)`), sayısal ID kolonunun ortalaması yok, ID sayımında boşlar sayılmaz (DISTINCTCOUNTNOBLANK). |

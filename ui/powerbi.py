@@ -17,18 +17,32 @@ def _frame_key(df: pd.DataFrame) -> str:
 
 @st.cache_data(max_entries=4, show_spinner="Building the package...", hash_funcs={pd.DataFrame: _frame_key})
 def _package(df: pd.DataFrame, table: str, rules: dict, log: pd.DataFrame, names: tuple, version: str,
-             model_doc: str | None) -> bytes:
+             model_doc: str | None, others: tuple | None) -> bytes:
     """Writing CSV + Parquet + zip is the slow part of this page; Streamlit reruns the page on every click,
     so the package is rebuilt only when the data, the rules, the log or the chosen measures change."""
-    measures = dax_generator.with_dependencies(dax_generator.generate_measures(df, table, rules), list(names))
+    measures = dax_generator.with_dependencies(dax_generator.generate_measures(df, table, rules, others), list(names))
     return powerbi_export.build_export_package(df, table, rules, log, measures, version=version, model_doc=model_doc)
+
+
+def _confirmed_links(db: DatabaseManager) -> pd.DataFrame:
+    tables = db.list_datasets()["table_name"]
+    links = db.list_relationships()
+    return links[(links["status"] == "confirmed") & links["from_table"].isin(tables) & links["to_table"].isin(tables)]
+
+
+def _other_columns(db: DatabaseManager, table: str) -> tuple | None:
+    """Column names of the other tables in the model (tables with a confirmed link); None if this one has no link."""
+    links = _confirmed_links(db)
+    linked = set(links["from_table"]) | set(links["to_table"])
+    if table not in linked:
+        return None
+    return tuple(sorted({c for t in linked - {table} for c in db.get_schema(t)["column_name"]}))
 
 
 def _model_doc(db: DatabaseManager) -> str | None:
     """model.md from the relationships confirmed on the Data Model page; None when there are none."""
     tables = list(db.list_datasets()["table_name"])
-    links = db.list_relationships()
-    links = links[(links["status"] == "confirmed") & links["from_table"].isin(tables) & links["to_table"].isin(tables)]
+    links = _confirmed_links(db)
     if links.empty:
         return None
     columns = {t: set(db.get_schema(t)["column_name"]) for t in set(links["from_table"]) | set(links["to_table"])}
@@ -60,7 +74,11 @@ def render(db: DatabaseManager) -> None:
     st.subheader("DAX measures")
     st.caption("Generated from the shape of your data (ID column, rating scales, yes/no columns, dates). "
                "They have not been run inside Power BI: paste them in and compare with the numbers in this app.")
-    measures = dax_generator.generate_measures(df, table, rules)
+    others = _other_columns(db, table)
+    if others is not None:
+        st.caption("Power BI allows a measure name only once per model, so names that other linked tables could "
+                   "also use end with the table name.")
+    measures = dax_generator.generate_measures(df, table, rules, others)
     chosen = st.multiselect("Include in the package", [m.name for m in measures], default=[m.name for m in measures])
     for m in measures:
         with st.expander(("📅 " if m.kind == "table" else "") + m.name):
@@ -76,7 +94,8 @@ def render(db: DatabaseManager) -> None:
         st.info("Also included because the chosen measures depend on them: " + ", ".join(added))
 
     model_doc = _model_doc(db)
-    package = _package(df, table, rules, log, tuple(m.name for m in included), version.lower(), model_doc)
+    package = _package(df, table, rules, log, tuple(m.name for m in included), version.lower(), model_doc,
+                       others)
     st.subheader("Download")
     st.download_button("⬇ Download Power BI package (.zip)", data=package, file_name=f"{table}_powerbi.zip",
                        mime="application/zip")

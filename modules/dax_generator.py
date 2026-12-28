@@ -10,11 +10,13 @@ against the app's own numbers (see the 'verify' notes in the export README).
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_datetime64_any_dtype, is_numeric_dtype, is_object_dtype, is_string_dtype
 
+from modules.data_modeling import name_ends_like_id
 from modules.data_profiling import normalize_text
 
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
@@ -135,8 +137,18 @@ def _scale(df: pd.DataFrame, col: str, rules: dict) -> tuple[float, float, bool]
 
 
 # ---------- generator ----------
-def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None) -> list[Measure]:
+def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None,
+                      other_columns: Iterable[str] | None = None) -> list[Measure]:
+    """other_columns: the column names of the other tables in the same Power BI model (None: a table on its own).
+    Power BI allows a measure name once per model, so names that could repeat then end with the table name."""
     rules = rules or {}
+    others = None if other_columns is None else {str(c).casefold() for c in other_columns}
+
+    def named(name: str, column: str | None = None) -> str:
+        """column: the column the name is built from; without one ('Total Rows') every table has the same name."""
+        repeats = others is not None and (column is None or str(column).casefold() in others)
+        return f"{name} ({table})" if repeats else name
+
     T = dax_table(table)
     measures: list[Measure] = []
     used: set[str] = set()
@@ -147,12 +159,13 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None) -
         used.add(name.casefold())
         measures.append(Measure(name, dax, explanation, requires, assumptions, kind))
 
-    add("Total Rows", f"COUNTROWS({T})", "Number of rows in the table (one row per record).", [table])
+    rows = named("Total Rows")
+    add(rows, f"COUNTROWS({T})", "Number of rows in the table (one row per record).", [table])
 
     id_col = _id_column(df)
     if id_col:
-        add(f"Distinct {id_col}", f"DISTINCTCOUNT({dax_col(table, id_col)})",
-            f"Number of different values in {id_col}. Differs from Total Rows when an ID appears more than once.",
+        add(named(f"Distinct {id_col}", id_col), f"DISTINCTCOUNTNOBLANK({dax_col(table, id_col)})",
+            f"Number of different values in {id_col}. Differs from {rows} when an ID appears more than once.",
             [dax_col(table, id_col)], "Assumes this column identifies one record (looks like an ID: nearly all values are unique).")
 
     date_col = None
@@ -169,21 +182,26 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None) -
         col = dax_col(table, c)
 
         if is_numeric_dtype(s) and not is_bool_dtype(s):
+            if name_ends_like_id(c) and c not in rules and (s.dropna() % 1 == 0).all():
+                add(named(f"Distinct {c}", c), f"DISTINCTCOUNTNOBLANK({col})",
+                    f"Number of different values in {c}. It is not averaged: the numbers are labels.", [col],
+                    "Treated as an ID because of its name. If it is a real number, save a range rule for it.")
+                continue
             kind = _summable(c)
             if kind:
-                add(f"Total {c}", f"SUM({col})", f"Sum of {c} over the rows in view (blanks count as nothing).", [col],
+                add(named(f"Total {c}", c), f"SUM({col})", f"Sum of {c} over the rows in view (blanks count as nothing).", [col],
                     "Chosen because the column name looks like an amount or a quantity. Check that adding it up "
                     "makes sense (a running balance, for example, should not be summed).")
                 if kind == "revenue" and revenue_col is None:
                     revenue_col = c
                 if kind == "amount" and amount_col is None:
                     amount_col = c
-            add(f"Average {c}", f"AVERAGE({col})",
+            add(named(f"Average {c}", c), f"AVERAGE({col})",
                 f"Average of {c}. Blank cells are ignored (they are not treated as 0), exactly like AVG in SQL.", [col],
                 "Blank values are excluded from the average.")
-            add(f"Responses with {c}", f"COUNT({col})", f"How many rows have a value in {c} (blanks not counted).", [col])
+            add(named(f"Responses with {c}", c), f"COUNT({col})", f"How many rows have a value in {c} (blanks not counted).", [col])
             if s.isna().any():
-                add(f"Missing {c}", f"COUNTBLANK({col})", f"How many rows have no value in {c}.", [col])
+                add(named(f"Missing {c}", c), f"COUNTBLANK({col})", f"How many rows have no value in {c}.", [col])
 
             scale = _scale(df, c, rules)
             if scale:
@@ -191,56 +209,58 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None) -
                 note = ("Scale taken from the validity rule saved for this column." if from_rule else
                         "Scale INFERRED from the data (whole numbers up to 10); save a validity rule to make it explicit.")
                 if lo == 0 and hi == 10:
+                    promoters = named(f"Promoters % ({c})", c)
+                    detractors = named(f"Detractors % ({c})", c)
                     base = f"FILTER({T}, NOT ISBLANK({col})"
-                    add(f"Promoters % ({c})",
+                    add(promoters,
                         f"DIVIDE(CALCULATE(COUNTROWS({T}), {base} && {col} >= 9)), COUNT({col}))",
                         "Share of answered rows scoring 9-10 (promoters in NPS).", [col],
                         f"{note} Uses the standard NPS bands. The ISBLANK test matters: in DAX a blank compared with a "
                         "number behaves like 0, so without it blank rows would be counted as detractors.")
-                    add(f"Detractors % ({c})",
+                    add(detractors,
                         f"DIVIDE(CALCULATE(COUNTROWS({T}), {base} && {col} <= 6)), COUNT({col}))",
                         "Share of answered rows scoring 0-6 (detractors in NPS).", [col], note)
-                    add(f"NPS ({c})", f"({dax_ref(f'Promoters % ({c})')} - {dax_ref(f'Detractors % ({c})')}) * 100",
+                    add(named(f"NPS ({c})", c), f"({dax_ref(promoters)} - {dax_ref(detractors)}) * 100",
                         "Net Promoter Score: % promoters minus % detractors, on a -100 to +100 scale.",
-                        [f"Promoters % ({c})", f"Detractors % ({c})"], "Depends on the two measures it references.")
+                        [promoters, detractors], "Depends on the two measures it references.")
                 elif lo >= 0 and hi <= 5 and hi - lo >= 2:
                     top = int(hi) - 1
-                    add(f"Top-box % ({c})",
+                    add(named(f"Top-box % ({c})", c),
                         f"DIVIDE(CALCULATE(COUNTROWS({T}), FILTER({T}, NOT ISBLANK({col}) && {col} >= {top})), COUNT({col}))",
                         f"Share of answered rows scoring {top} or {int(hi)} (the top two points of the scale).", [col],
                         f"{note} 'Top two boxes' is a common reporting convention; change {top} to redefine it.")
             continue
 
         if is_bool_dtype(s):
-            add(f"True % ({c})", f"DIVIDE(CALCULATE(COUNTROWS({T}), {col} = TRUE()), COUNT({col}))",
+            add(named(f"True % ({c})", c), f"DIVIDE(CALCULATE(COUNTROWS({T}), {col} = TRUE()), COUNT({col}))",
                 f"Share of answered rows where {c} is TRUE. Blank rows are left out of the denominator.", [col])
             continue
 
         positive = _yes_no_column(s)
         if positive:
-            add(f"{positive} % ({c})",
+            add(named(f"{positive} % ({c})", c),
                 f"DIVIDE(CALCULATE(COUNTROWS({T}), {col} = {dax_str(positive)}), COUNTA({col}))",
                 f"Share of answered rows where {c} is {positive}. Blank rows are left out of the denominator.", [col],
                 "Assumes the exact spelling shown. Run the app's text check first so variants like 'evet ' do not split the count.")
 
     revenue_col = revenue_col or amount_col
     if revenue_col:
-        total = f"Total {revenue_col}"
+        total, orders, order_value = named(f"Total {revenue_col}", revenue_col), named("Total Orders"), named("Average Order Value")
         order_col = _order_column(df)
         if order_col:
-            add("Total Orders", f"DISTINCTCOUNT({dax_col(table, order_col)})",
+            add(orders, f"DISTINCTCOUNTNOBLANK({dax_col(table, order_col)})",
                 f"Number of different orders ({order_col}). An order with several lines is counted once.",
                 [dax_col(table, order_col)], f"Assumes {order_col} identifies an order (chosen by its name).")
-            add("Average Order Value", f"DIVIDE({dax_ref(total)}, {dax_ref('Total Orders')})",
+            add(order_value, f"DIVIDE({dax_ref(total)}, {dax_ref(orders)})",
                 f"{total} divided by the number of orders. DIVIDE returns blank instead of an error when there are none.",
-                [total, "Total Orders"], f"Revenue column ({revenue_col}) and order number column ({order_col}) "
+                [total, orders], f"Revenue column ({revenue_col}) and order number column ({order_col}) "
                 "were chosen by their names; check both.")
         else:
-            add("Average Order Value", f"DIVIDE({dax_ref(total)}, {dax_ref('Total Rows')})",
-                f"{total} divided by the number of rows.", [total, "Total Rows"],
+            add(order_value, f"DIVIDE({dax_ref(total)}, {dax_ref(rows)})",
+                f"{total} divided by the number of rows.", [total, rows],
                 f"Revenue column ({revenue_col}) was chosen by its name. No order number column was found, so this "
                 "assumes one row is one order. If an order can have several "
-                "rows, add the order number column and use DISTINCTCOUNT instead.")
+                "rows, add the order number column and use DISTINCTCOUNTNOBLANK instead.")
 
     if date_col:
         dcol = dax_col(table, date_col)
@@ -250,16 +270,19 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None) -
             "A calendar (date) table covering the first to the last date in your data, with year and month columns.",
             [dcol], f"{date_col} must have the Date data type (the Power Query script converts it). After creating this "
                     "table: create a many-to-one relationship from the table's date column to Date[Date], then "
-                    "Table tools > Mark as date table.", kind="table")
+                    "Table tools > Mark as date table."
+                    + (" Create Date once per model: if another table's file already gave you one, only widen its "
+                       "first and last date and add the relationship." if others is not None else ""), kind="table")
+        prev_rows = named("Rows Prev Month")
         warn = "" if months > 1 else (f" Your data covers only {months} month, so this will show blank until a second month exists.")
-        add("Rows Prev Month", f"CALCULATE({dax_ref('Total Rows')}, PREVIOUSMONTH('Date'[Date]))",
-            "Total Rows in the previous calendar month (time intelligence).",
-            ["Date", "Total Rows"], "Needs the Date table and its relationship, both described above." + warn)
-        add("Rows MoM %", f"DIVIDE({dax_ref('Total Rows')} - {dax_ref('Rows Prev Month')}, {dax_ref('Rows Prev Month')})",
-            "Month-over-month change in Total Rows. DIVIDE returns blank instead of an error when the previous month is 0.",
-            ["Total Rows", "Rows Prev Month"], "Depends on Rows Prev Month." + warn)
+        add(prev_rows, f"CALCULATE({dax_ref(rows)}, PREVIOUSMONTH('Date'[Date]))",
+            f"{rows} in the previous calendar month (time intelligence).",
+            ["Date", rows], "Needs the Date table and its relationship, both described above." + warn)
+        add(named("Rows MoM %"), f"DIVIDE({dax_ref(rows)} - {dax_ref(prev_rows)}, {dax_ref(prev_rows)})",
+            f"Month-over-month change in {rows}. DIVIDE returns blank instead of an error when the previous month is 0.",
+            [rows, prev_rows], f"Depends on {prev_rows}." + warn)
         if revenue_col:
-            total, prev = f"Total {revenue_col}", f"Total {revenue_col} Prev Month"
+            prev = f"{total} Prev Month"
             add(prev, f"CALCULATE({dax_ref(total)}, PREVIOUSMONTH('Date'[Date]))",
                 f"{total} in the previous calendar month.", ["Date", total],
                 "Needs the Date table and its relationship." + warn)
