@@ -336,3 +336,51 @@ def test_overview_offers_the_demo_when_empty_and_shows_cleaned_tables():
     db.save_cleaned("sales", db.get_table("sales"), pd.DataFrame())
     at.run()
     assert _cards(at)["Tables with a cleaned copy"] == "1"
+
+
+def test_one_unreadable_file_does_not_hide_the_others_or_load_twice(monkeypatch):
+    at = AppTest.from_function(_messy_page, args=("data_explorer",), default_timeout=60).run()
+    db = at.session_state["db"]
+    real = db.load_dataframe
+
+    def load(df, name, *rest):                                   # DuckDB can refuse a column with mixed types
+        if name == "subat":
+            raise ValueError("cannot convert column")
+        return real(df, name, *rest)
+    monkeypatch.setattr(db, "load_dataframe", load)
+    at.file_uploader[0].upload("ocak.csv", b"a;b\n1;2\n", "text/csv")
+    at.file_uploader[0].upload("subat.csv", b"a;b\n1;2\n", "text/csv").run()
+    next(b for b in at.button if b.label == "Load into database").click().run()
+    assert not at.exception and any("ocak" in s.value for s in at.success)
+    assert any("subat.csv" in e.value for e in at.error)
+    assert not any(b.label == "Load into database" for b in at.button)
+
+
+def test_demo_button_does_not_load_copies_when_a_demo_table_is_in_the_bin():
+    at = AppTest.from_function(_page, args=("overview", False), default_timeout=60).run()
+    next(b for b in at.button if "demo" in b.label).click().run()
+    at.session_state["db"].move_to_bin("customers")
+    at.run()
+    assert not any("demo" in b.label for b in at.button)
+    assert any("Bin" in c.value and "customers" in c.value for c in at.caption)
+
+
+def _typo_with_space_page() -> None:
+    import pandas as pd
+    import streamlit as st
+
+    from modules.database_manager import DatabaseManager
+    from ui import data_explorer
+
+    if "db" not in st.session_state:
+        db = DatabaseManager(":memory:")
+        db.load_dataframe(pd.DataFrame({"p_[x]": ["$Yazılım"] * 8 + ["$Yazılm "]}), "t", "t.csv")
+        st.session_state["db"] = db
+    data_explorer.render(st.session_state["db"])
+
+
+def test_a_typo_with_a_space_is_one_problem_and_its_label_shows_the_raw_text():
+    at = AppTest.from_function(_typo_with_space_page, default_timeout=60).run()
+    assert _cards(at)["Text check"] == "1"
+    box = next(c for c in at.checkbox if "Yazılm" in c.label)
+    assert "p\\_\\[x\\]" in box.label and "\\$Yazılm" in box.label     # escaped: not read as formatting or a formula

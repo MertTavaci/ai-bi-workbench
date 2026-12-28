@@ -21,6 +21,7 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
+| BL-040 | P1 | Ready | R | Karışık tipli Excel kolonu yüklenemiyor | Aynı kolonda sayı + metin ya da tarih + sayı olunca DuckDB hata veriyor (BL-039 review'ünde bulundu). Dosya artık sayfayı bozmuyor ama yüklenmiyor. Kabul: kolon metin olarak yüklenir ve uyarı çıkar; testler: tam sayılar + `2.5` + `yok`; tarih + `5` + tarih. |
 | BL-027 | P2 | Idea | U | Gerçek API ile AI doğrulaması | Gerçek anahtarla bir soru, prompt gösterimi ve en az bir hata mesajı (ör. geçersiz anahtar). API, Claude Pro'dan ayrı faturalanır. |
 | BL-028 | P3 | Idea | U | Repo public kontrolü | Örnek Excel dosyası repodan çıkarıldı; testler uydurma anket verisi kullanıyor. API anahtarı/token bulunmadı. Commit e-postasını GitHub noreply adresine geçirmeyi değerlendir. README ekran görüntüleri eklendi (2026-12-28). GitHub About ve topics eklendi (2026-12-28). |
 

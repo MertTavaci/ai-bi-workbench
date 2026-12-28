@@ -68,7 +68,7 @@ def render(db: DatabaseManager) -> None:
                    "A table marked **cleaned** reads your cleaned copy; a table ending in `_original` reads the "
                    "untouched upload. Only SELECT queries are allowed.")
         st.dataframe(mapping.rename(columns={"view": "table to use in SQL"}), hide_index=True, width="stretch",
-                     height=215)                            # about five rows, so the editor stays on screen
+                     height=config.SQL_NAMES_HEIGHT_PX)
 
     _ai_section(db, set(mapping["view"]))
 

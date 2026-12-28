@@ -59,12 +59,14 @@ def _load_files(db: DatabaseManager, key: str) -> None:
         try:
             for t in ingest_file(f.name, f.getvalue()):
                 name = db.load_dataframe(t.df, t.table_name, t.source_file, t.sheet_name)
-                messages.append(("success", f"Loaded **{name}** ({len(t.df):,} rows, {t.df.shape[1]} columns)"))
+                messages.append(("success", f"Loaded **{name}** ({plural(len(t.df), 'row')}, {plural(t.df.shape[1], 'column')})"))
                 messages += [("warning", w) for w in t.warnings]    # values pandas changed while reading the file
                 messages += [("caption", f"ℹ️ {note}") for note in t.notes]
                 st.session_state["explorer_table"] = name
         except IngestionError as exc:
             messages.append(("error", str(exc)))
+        except Exception as exc:       # one bad file must not hide the messages of the others
+            messages.append(("error", f"{f.name}: this file, or one of its sheets, could not be loaded. {exc}"))
     st.session_state["upload_messages"] = messages
     st.session_state["upload_round"] = st.session_state.get("upload_round", 0) + 1
 
@@ -110,11 +112,15 @@ def _inspect_section(db: DatabaseManager) -> None:
     groups = clean.find_variant_groups(df)
     typos = prof.typo_suggestions(df, rules)
     trims = clean.find_trim_only(df, groups)
+    # A typo can also have an extra space or two spellings: count it once.
+    in_typos = {(t["column"], v) for t in typos for v in t["spellings"]}
+    findings = (len(typos) + sum((c, old) not in in_typos for c, old, _, _ in trims)
+                + sum(any((g["column"], v) not in in_typos for v, _ in g["variants"]) for g in groups))
 
     st.caption(f"{plural(s['rows'], 'row')}, {plural(s['columns'], 'column')}. Problems found in "
                f"{'the cleaned copy' if view == 'Cleaned' else 'the original'}, one card per tab below:")
     cards = st.columns(4)
-    cards[0].metric("Text check", f"{len(groups) + len(typos) + len(trims):,}",
+    cards[0].metric("Text check", f"{findings:,}",
                     help="Spelling groups, possible typos and values with extra spaces.")
     cards[1].metric("Duplicates", f"{s['duplicate_rows']:,}", help="Rows that repeat an earlier row.")
     cards[2].metric("Missing", f"{s['missing_cells']:,}", help=f"Blank cells: {s['missing_pct']}% of all cells.")
@@ -132,7 +138,7 @@ def _inspect_section(db: DatabaseManager) -> None:
         elif view == "Original":
             _text_fix_section(db, table, df, groups, typos, trims, rules)
         else:
-            _text_left_section(df, typos)
+            _text_left_section(df, groups, typos)
     with t_dups:
         if s["duplicate_rows"] == 0:
             st.success("No fully duplicated rows.")
@@ -223,9 +229,6 @@ def _rules_editor(db: DatabaseManager, table: str, df: pd.DataFrame) -> None:
                 db.save_rules(table, new_rules)
                 st.session_state["flash"] = f"Saved {len(new_rules)} rule(s) for this table."
                 st.rerun()
-
-
-SPELLINGS_IN_LABEL = 6                   # a longer list would fill the page
 
 
 def _plain(text: str) -> str:
@@ -459,8 +462,9 @@ def _rule_ops(decisions: list[dict], types, rules: dict) -> tuple[list[dict], li
 
 
 def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFrame) -> None:
-    cols = [c for c in df.columns if df[c].isna().any()]
-    blanks = {c: int(df[c].isna().sum()) for c in cols}
+    counts = df.isna().sum()
+    blanks = {c: int(n) for c, n in counts[counts > 0].sort_values(ascending=False, kind="stable").items()}
+    cols = list(blanks)                                              # most blanks first
     if view == "Cleaned":
         st.info("These blanks are left in the cleaned copy. Switch Version to Original to change decisions about them.")
         st.dataframe(pd.DataFrame({"column": cols, "blank_cells": list(blanks.values())}), width="stretch",
@@ -516,10 +520,10 @@ def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFram
             st.rerun()
 
 
-def _text_left_section(df: pd.DataFrame, typos: list[dict]) -> None:
+def _text_left_section(df: pd.DataFrame, groups: list[dict], typos: list[dict]) -> None:
     """What is left in the cleaned copy; decisions are made on the original."""
     st.info("These are left in the cleaned copy. Switch Version to Original to review or redo the cleaning.")
-    variants, spaces = prof.find_text_variants(df), prof.find_extra_spaces(df)
+    variants, spaces = prof.find_text_variants(df, groups), prof.find_extra_spaces(df)
     if not variants.empty:
         st.markdown("**Same text, different spelling** (case, spaces or accents)")
         st.dataframe(variants, width="stretch", hide_index=True)
@@ -553,9 +557,9 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
         # preselect it instead of guessing that the most frequent spelling is the right one.
         allowed = rules.get(g["column"], {}).get("values", [])
         preferred = [v for v in options if v in allowed]
-        found = ", ".join(f"{v!r} ({n:,})" for v, n in list(counts.items())[:SPELLINGS_IN_LABEL])
-        if len(counts) > SPELLINGS_IN_LABEL:
-            found += f" and {len(counts) - SPELLINGS_IN_LABEL} more"
+        found = ", ".join(f"{v!r} ({n:,})" for v, n in list(counts.items())[:config.SPELLINGS_IN_LABEL])
+        if len(counts) > config.SPELLINGS_IN_LABEL:
+            found += f" and {len(counts) - config.SPELLINGS_IN_LABEL} more"
         left, right = st.columns(2, vertical_alignment="center")
         left.markdown(f"**{_plain(g['column'])}**: {_plain(found)}")
         keep = right.selectbox(
@@ -570,7 +574,8 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
         st.caption("Rare spellings that look very similar to another value. They are only suggestions: two real names "
                    "can also look alike, so check each one.")
     for i, t in enumerate(typos):
-        if st.checkbox(f"**{t['column']}**: change {t['value']!r} ({plural(t['rows'], 'row')}) to {t['suggestion']!r} "
+        if st.checkbox(f"**{_plain(t['column'])}**: change {_plain(repr(t['value']))} ({plural(t['rows'], 'row')}) to "
+                       f"{_plain(repr(t['suggestion']))} "
                        f"({plural(t['suggestion_rows'], 'row')}, {t['why']})", value=False, key=f"typo_{table}_{i}"):
             # every spelling of the typo ('Yazılm', 'yazılm ') goes to the target, written the way it was
             # chosen in the spelling groups above; added after them, so they cannot undo it

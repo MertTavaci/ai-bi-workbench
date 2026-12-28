@@ -109,7 +109,7 @@ How to import (manual; this package does not create a .pbix or .pbip file)
    edit `FilePath` to where you saved `{table}.csv`, click Done, then name the query `{table}` and Close & Apply.
 2. In `measures.dax`, create each measure with Modeling > New measure (copy one block at a time).
    For a calculated table (Date), use Modeling > New table, then follow the relationship note in its comments.
-{"3. Import the other tables of `model.md` the same way (their own packages), then create its relationships." + chr(10) + "4" if has_model else "3"}. Build visuals from the measures and compare a few numbers with the app (SQL Workbench or Statistics tab).
+{"3. Import the other tables of `model.md` the same way (their own packages), then create its relationships." + chr(10) + "4" if has_model else "3"}. Build visuals from the measures and compare a few numbers with the app (SQL Workbench, or the Columns tab in Data Explorer).
 
 Verify before trusting
 - The DAX was NOT executed in Power BI by the generator. Check each measure against a number you know.

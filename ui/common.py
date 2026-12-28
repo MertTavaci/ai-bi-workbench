@@ -20,19 +20,28 @@ def pick_table(container, names: list[str], key: str) -> str:
     return table
 
 
+def _demo_loaded(db: DatabaseManager) -> tuple[bool, list[str]]:
+    """(are all demo names taken, which of them are in the bin). A binned table still holds its name, so loading
+    again would add customers_2 and so on."""
+    demo, binned = set(demo_data.build_demo()), set(db.list_bin()["table_name"])
+    return demo <= set(db.list_datasets()["table_name"]) | binned, sorted(demo & binned)
+
+
 def _load_demo(db: DatabaseManager) -> None:
-    demo = demo_data.build_demo()
-    if set(demo) <= set(db.list_datasets()["table_name"]):        # a double click would add customers_2 etc.
+    if _demo_loaded(db)[0]:                                       # a double click
         return
-    names = [db.load_dataframe(df, name, "demo_data (built in)") for name, df in demo.items()]
+    names = [db.load_dataframe(df, name, "demo_data (built in)") for name, df in demo_data.build_demo().items()]
     st.session_state["demo_flash"] = f"Demo tables loaded: {', '.join(names)}."
 
 
 def demo_button(db: DatabaseManager) -> None:
     """Offer the demo data until it is loaded."""
-    if not set(demo_data.build_demo()) <= set(db.list_datasets()["table_name"]):
+    loaded, binned = _demo_loaded(db)
+    if not loaded:
         st.button("Load demo data (customers, products, sales)", on_click=_load_demo, args=(db,),
                   help="Three small tables with problems put in on purpose, to try every page.")
+    elif binned:
+        st.caption(f"In the Bin: {', '.join(binned)}. Restore from the Bin at the bottom of the **Data Explorer** page.")
     flash = st.session_state.pop("demo_flash", None)
     if flash:
         st.success(flash)

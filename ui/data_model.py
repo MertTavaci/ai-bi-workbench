@@ -23,7 +23,7 @@ def render(db: DatabaseManager) -> None:
         df = tables[table] = db.get_cleaned(table) if cleaned else db.get_table(table)
         found = dm.key_candidates(df)
         if found.empty:
-            without.append(table)
+            without.append(f"{table} ({'cleaned copy' if cleaned else 'original'})")
         else:
             found.insert(0, "table", table)
             found.insert(1, "version", "cleaned copy" if cleaned else "original")

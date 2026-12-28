@@ -310,7 +310,7 @@ def format_dax_file(measures: list[Measure], table: str) -> str:
     """One text file with every measure (and calculated table), each preceded by comments."""
     out = [f"// DAX generated for table {table}. Create each item in Power BI Desktop:",
            "//   measures: Modeling > New measure;   calculated tables: Modeling > New table.",
-           "// Not executed in Power BI by the generator: verify the numbers against the app's SQL/Statistics results.", ""]
+           "// Not executed in Power BI by the generator: verify the numbers against the app (SQL Workbench or Columns tab).", ""]
     for m in measures:
         out.append(f"// {'Calculated table' if m.kind == 'table' else 'Measure'}: {m.name}")
         out.append(f"// What it does: {m.explanation}")
