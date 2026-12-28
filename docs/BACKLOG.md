@@ -22,7 +22,7 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
 | BL-027 | P2 | Idea | U | Gerçek API ile AI doğrulaması | Gerçek anahtarla bir soru, prompt gösterimi ve en az bir hata mesajı (ör. geçersiz anahtar). API, Claude Pro'dan ayrı faturalanır. |
-| BL-028 | P3 | Idea | U | Repo public kontrolü | Örnek Excel dosyası repodan çıkarıldı; testler uydurma anket verisi kullanıyor. API anahtarı/token bulunmadı. Commit e-postasını GitHub noreply adresine geçirmeyi değerlendir. README'ye ekran görüntüsü, GitHub About ve topics. |
+| BL-028 | P3 | Idea | U | Repo public kontrolü | Örnek Excel dosyası repodan çıkarıldı; testler uydurma anket verisi kullanıyor. API anahtarı/token bulunmadı. Commit e-postasını GitHub noreply adresine geçirmeyi değerlendir. README ekran görüntüleri eklendi (2026-12-28). Kalan: GitHub About ve topics. |
 
 ## Fikir havuzu (Idea)
 

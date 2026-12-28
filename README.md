@@ -16,6 +16,22 @@ Portfolio project by **Mert Tavacı**, Statistics graduate (Mimar Sinan Fine Art
 are implemented, and so is data modeling: key candidates, relationship detection, confirming relationships and
 a star schema suggestion.
 
+## Screenshots
+
+All pictures show the built-in demo data (**Data Model > Load demo data**).
+
+**Text check:** spelling variants are found, and nothing changes until you choose which one to keep.
+![Text check on the Data Explorer page listing four spellings of İstanbul](docs/images/text-check.png)
+
+**Data model:** confirmed relationships, orphan rows and the suggested star schema.
+![Data Model page with two confirmed relationships and the fact and dimension tables](docs/images/data-model.png)
+
+**SQL Workbench:** read-only queries over the loaded tables.
+![SQL Workbench with a join and its result](docs/images/sql-workbench.png)
+
+**Power BI:** suggested DAX measures, each with an explanation and its assumptions.
+![Power BI page showing the Average Order Value measure](docs/images/power-bi.png)
+
 ## What it does today
 
 **Data Explorer**
