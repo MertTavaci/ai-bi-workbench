@@ -18,7 +18,7 @@ a star schema suggestion.
 
 ## Screenshots
 
-All pictures show the built-in demo data (**Data Model > Load demo data**).
+All pictures show the built-in demo data (**Load demo data** on the Overview page).
 
 **Text check:** spelling variants are found, and nothing changes until you choose which one to keep.
 ![Text check on the Data Explorer page listing four spellings of İstanbul](docs/images/text-check.png)

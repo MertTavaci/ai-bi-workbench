@@ -296,7 +296,7 @@ def blank_rows(df: pd.DataFrame, raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
     positions = np.flatnonzero(blank)
     rows = ", ".join(str(p + 2) for p in positions[:5]) + (", ..." if len(positions) > 5 else "")
     return df, raw, [f"{len(positions)} completely blank row(s) (row {rows}). They are kept so that row numbers "
-                     "match the file; drop them in Duplicates or Missing values if they are not data."]
+                     "match the file; drop them in Duplicates or Missing if they are not data."]
 
 
 def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:

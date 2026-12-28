@@ -4,6 +4,7 @@ import config
 from modules import ai_assistant, sql_engine
 from modules.database_manager import DatabaseManager
 from modules.sql_validator import validate_sql
+from ui.common import plural
 
 
 def _load(sql: str) -> None:
@@ -66,7 +67,8 @@ def render(db: DatabaseManager) -> None:
         st.caption("Use these names in your SQL. Column names are simplified (lowercase, no spaces or brackets). "
                    "A table marked **cleaned** reads your cleaned copy; a table ending in `_original` reads the "
                    "untouched upload. Only SELECT queries are allowed.")
-        st.dataframe(mapping.rename(columns={"view": "table to use in SQL"}), hide_index=True, width="stretch")
+        st.dataframe(mapping.rename(columns={"view": "table to use in SQL"}), hide_index=True, width="stretch",
+                     height=215)                            # about five rows, so the editor stays on screen
 
     _ai_section(db, set(mapping["view"]))
 
@@ -76,7 +78,7 @@ def render(db: DatabaseManager) -> None:
     st.text_area("SQL", key="sql_text", height=180)
 
     run, save_name, save = st.columns([1, 3, 1], vertical_alignment="bottom")
-    if run.button("▶ Run query", width="stretch"):
+    if run.button("▶ Run query", type="primary", width="stretch"):
         sql_now = st.session_state["sql_text"]
         source = "ai" if sql_now == st.session_state.get("ai_sql") else "manual"   # unchanged AI SQL is logged as 'ai'
         st.session_state["last_result"] = sql_engine.run_user_query(db, sql_now, source=source)
@@ -94,10 +96,10 @@ def render(db: DatabaseManager) -> None:
         if result.error:
             st.error(result.error)
         else:
-            st.caption(f"{len(result.df):,} row(s) in {result.elapsed_ms:.1f} ms")
+            st.caption(f"{plural(len(result.df), 'row')} in {result.elapsed_ms:.1f} ms")
             if result.truncated:
                 st.warning("Only the first 1,000 rows are shown. Add a LIMIT or a WHERE to narrow the query.")
-            st.dataframe(result.df, width="stretch")
+            st.dataframe(result.df, width="stretch", hide_index=True)
 
     saved = db.list_saved_queries()
     with st.expander(f"Saved queries ({len(saved)})"):

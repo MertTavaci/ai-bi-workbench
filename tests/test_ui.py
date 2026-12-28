@@ -68,7 +68,7 @@ def test_sql_workbench_runs_the_default_query():
     at = AppTest.from_function(_page, args=("sql_workbench", True), default_timeout=60).run()
     at.button[0].click().run()                                  # "Run query" on the prefilled SELECT
     assert not at.exception and not at.error
-    assert any("row(s) in" in c.value for c in at.caption)
+    assert any("10 rows in" in c.value for c in at.caption)
 
 
 def test_powerbi_package_is_built_once_across_reruns(monkeypatch):
@@ -206,8 +206,10 @@ def test_data_model_page_loads_the_demo_and_shows_relationships():
     rels = next(d.value for d in at.dataframe if "orphan_rows" in d.value.columns)
     assert set(rels["from_column"]) == {"customer_id", "product_id"} and rels["orphan_rows"].sum() == 3
     assert any("orphan rows" in w.value for w in at.warning)
-    at.button[0].click().run()                                   # a second click does not load copies
-    assert any("already loaded" in m.value for m in at.success) and len(at.session_state["db"].list_datasets()) == 3
+    assert not any("demo" in b.label for b in at.button)         # loaded: the button is gone
+    from ui.common import _load_demo
+    _load_demo(at.session_state["db"])                           # a double click does not load copies
+    assert len(at.session_state["db"].list_datasets()) == 3
 
 
 
@@ -251,3 +253,86 @@ def test_confirmed_relationships_give_roles_and_go_into_the_power_bi_package():
     assert "Total Rows (sales)" in pbi.multiselect[0].options                   # unique in the model
     pbi.selectbox[0].set_value("products").run()                                # not confirmed: a table on its own
     assert not pbi.exception and "Total Rows" in pbi.multiselect[0].options
+
+
+# ---------- navigation and layout ----------
+def _messy_page(page_name: str) -> None:
+    import pandas as pd
+    import streamlit as st
+
+    from modules.database_manager import DatabaseManager
+    from ui import data_explorer, powerbi
+
+    if "db" not in st.session_state:
+        db = DatabaseManager(":memory:")
+        db.load_dataframe(pd.DataFrame({
+            "id": [f"K{i}" for i in range(12)] + ["K0"],
+            "Şehir": ["İzmir"] * 7 + ["izmir", "İzmr", " Van", None, "Bursa", "İzmir"],     # variant, typo, space
+            "puan": [3] * 12 + [3]}), "messy", "m.csv")
+        db.load_dataframe(pd.DataFrame({"x": [1, 2]}), "other", "o.csv")
+        st.session_state["db"] = db
+    # like app.py: the page is chosen by a value that can change between runs
+    page = st.session_state.get("page", page_name)
+    {"data_explorer": data_explorer, "powerbi": powerbi}[page].render(st.session_state["db"])
+
+
+def _cards(at) -> dict:
+    return {m.label: m.value for m in at.metric}
+
+
+def test_cleaning_tabs_come_first_and_cards_count_what_is_left():
+    at = AppTest.from_function(_messy_page, args=("data_explorer",), default_timeout=60).run()
+    at.selectbox(key="explorer_table").set_value("messy").run()
+    assert not at.exception
+    assert [t.label for t in at.tabs] == ["Preview", "Text check", "Duplicates", "Missing", "Rules", "Columns"]
+    assert _cards(at) == {"Text check": "3", "Duplicates": "1", "Missing": "1", "Rules": "–"}
+    next(c for c in at.checkbox if "İzmr" in c.label).check().run()
+    next(b for b in at.button if "Approve and create cleaned table" in b.label).click().run()
+    assert at.toast                                              # visible even when scrolled down
+    at.radio(key="view_messy").set_value("Cleaned").run()
+    assert _cards(at)["Text check"] == "0" and _cards(at)["Duplicates"] == "1"
+
+
+def test_rules_card_counts_violations_once_rules_exist():
+    at = AppTest.from_function(_page, args=("data_explorer", True), default_timeout=60).run()
+    assert _cards(at)["Rules"] == "1"
+
+
+def test_the_chosen_table_is_kept_when_the_page_changes():
+    at = AppTest.from_function(_messy_page, args=("data_explorer",), default_timeout=60).run()
+    first = at.selectbox(key="explorer_table").value
+    chosen = next(o for o in ("messy", "other") if o != first)
+    at.selectbox(key="explorer_table").set_value(chosen).run()
+    at.session_state["page"] = "powerbi"
+    at.run()
+    assert not at.exception and at.selectbox(key="pbi_table").value == chosen
+    at.selectbox(key="pbi_table").set_value(first).run()
+    at.session_state["page"] = "data_explorer"
+    at.run()
+    assert at.selectbox(key="explorer_table").value == first
+    at.session_state["db"].move_to_bin(first)                    # the chosen table is gone: fall back, no error
+    at.run()
+    assert not at.exception and at.selectbox(key="explorer_table").value == chosen
+
+
+def test_upload_selects_the_new_table_and_cannot_load_it_twice():
+    at = AppTest.from_function(_messy_page, args=("data_explorer",), default_timeout=60).run()
+    at.file_uploader[0].upload("yeni.csv", "a;b\n1;2\n3;4\n".encode(), "text/csv").run()
+    next(b for b in at.button if b.label == "Load into database").click().run()
+    assert not at.exception
+    assert at.selectbox(key="explorer_table").value == "yeni" and any("yeni" in s.value for s in at.success)
+    assert not any(b.label == "Load into database" for b in at.button)       # the uploader is empty again
+    at.file_uploader[0].upload("bad.csv", b"", "text/csv").run()
+    next(b for b in at.button if b.label == "Load into database").click().run()
+    assert at.error and at.selectbox(key="explorer_table").value == "yeni"
+
+
+def test_overview_offers_the_demo_when_empty_and_shows_cleaned_tables():
+    at = AppTest.from_function(_page, args=("overview", False), default_timeout=60).run()
+    next(b for b in at.button if "demo" in b.label).click().run()
+    db = at.session_state["db"]
+    assert not at.exception and set(db.list_datasets()["table_name"]) == {"customers", "products", "sales"}
+    assert not any("demo" in b.label for b in at.button)                     # loaded: nothing left to offer
+    db.save_cleaned("sales", db.get_table("sales"), pd.DataFrame())
+    at.run()
+    assert _cards(at)["Tables with a cleaned copy"] == "1"

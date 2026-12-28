@@ -5,6 +5,7 @@ import streamlit as st
 
 from modules import data_modeling, dax_generator, powerbi_export
 from modules.database_manager import DatabaseManager
+from ui.common import pick_table
 
 
 def _frame_key(df: pd.DataFrame) -> str:
@@ -59,7 +60,7 @@ def render(db: DatabaseManager) -> None:
         st.info("No data yet. Load a file in **Data Explorer** first.")
         return
 
-    table = st.selectbox("Table", datasets["table_name"])
+    table = pick_table(st, list(datasets["table_name"]), "pbi_table")
     has_cleaned = db.has_cleaned(table)
     version = "Original"
     if has_cleaned:
@@ -71,9 +72,11 @@ def render(db: DatabaseManager) -> None:
     rules = db.get_rules(table)
     log = db.list_transformations(table) if version == "Cleaned" else pd.DataFrame()
 
+    download = st.container()          # shown first, filled last: the package depends on the measures chosen below
     st.subheader("DAX measures")
     st.caption("Generated from the shape of your data (ID column, rating scales, yes/no columns, dates). "
-               "They have not been run inside Power BI: paste them in and compare with the numbers in this app.")
+               "Not verified on your data: measures like these matched SQL in Power BI Desktop on demo data, so paste "
+               "them in and compare with the numbers in this app.")
     others = _other_columns(db, table)
     if others is not None:
         st.caption("Power BI allows a measure name only once per model, so names that other linked tables could "
@@ -96,12 +99,12 @@ def render(db: DatabaseManager) -> None:
     model_doc = _model_doc(db)
     package = _package(df, table, rules, log, tuple(m.name for m in included), version.lower(), model_doc,
                        others)
-    st.subheader("Download")
-    st.download_button("⬇ Download Power BI package (.zip)", data=package, file_name=f"{table}_powerbi.zip",
-                       mime="application/zip")
-    st.caption("Contains the CSV (and Parquet if pyarrow is installed), a Power Query script, the DAX file, a data "
-               "dictionary and, for the cleaned version, the cleaning log. It does not create a .pbix or .pbip file; "
-               "the README inside explains the import steps.")
-    if model_doc:
-        st.caption("Also contains model.md: the relationships you confirmed on the Data Model page, the fact and "
-                   "dimension tables, and how to create the relationships in Power BI.")
+    with download:
+        st.download_button("⬇ Download Power BI package (.zip)", data=package, file_name=f"{table}_powerbi.zip",
+                           mime="application/zip", type="primary")
+        st.caption("Contains the CSV (and Parquet if pyarrow is installed), a Power Query script, the DAX file, a data "
+                   "dictionary and, for the cleaned version, the cleaning log. It does not create a .pbix or .pbip "
+                   "file; the README inside explains the import steps.")
+        if model_doc:
+            st.caption("Also contains model.md: the relationships you confirmed on the Data Model page, the fact and "
+                       "dimension tables, and how to create the relationships in Power BI.")

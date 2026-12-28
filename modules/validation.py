@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 # EXAMPLE rules for the NPS survey file. Real rules are saved per table in the database
-# (Rules check tab); the app offers these as a one-click starting point.
+# (Rules tab); the app offers these as a one-click starting point.
 RULES = {
     "Memnuniyet (1-5)": {"type": "range", "min": 1, "max": 5},
     "Tavsiye (0-10)": {"type": "range", "min": 0, "max": 10},
@@ -39,7 +39,7 @@ def true_false_word(text: str) -> bool | None:
 def validate(df: pd.DataFrame, rules: dict = RULES) -> pd.DataFrame:
     """Return one row per violation: Excel row number, column, bad value, rule.
 
-    Blank cells are skipped here (the Missing values tab already covers them).
+    Blank cells are skipped here (the Missing tab already covers them).
     Excel row = position in the data + 2: pandas starts at 0 and Excel's row 1 is the header.
     """
     excel_rows = np.arange(len(df)) + 2
