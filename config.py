@@ -43,6 +43,8 @@ RULES_EDITOR_MAX_ROWS = 500
 PREVIEW_MAX_ROWS = 1000
 # Text check: spellings listed per group before "and N more"
 SPELLINGS_IN_LABEL = 6
+# Messages that name rows list at most this many
+ROWS_IN_MESSAGE = 10
 # SQL Workbench: height of the list of tables and columns (about five rows, so the editor stays on screen)
 SQL_NAMES_HEIGHT_PX = 215
 

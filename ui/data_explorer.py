@@ -15,6 +15,7 @@ from modules.validation import (
     RULE_NUMBER,
     rules_from_rows,
     rules_to_rows,
+    text_corrections,
     true_false_word,
     validate,
 )
@@ -98,6 +99,9 @@ def _inspect_section(db: DatabaseManager) -> None:
     if flash:
         message.success(flash)
         st.toast(flash)                 # the button may be far down the page, where the box above is not visible
+    flash_warning = st.session_state.pop("flash_warning", None)
+    if flash_warning:
+        message.warning(flash_warning)
     view = "Original"
     if db.has_cleaned(table):
         view = version.radio("Version", ["Original", "Cleaned"], horizontal=True, key=f"view_{table}")
@@ -241,6 +245,13 @@ KEEP_FIRST = "Keep first, drop repeats"
 DUP_LABELS = {KEEP_ALL: None, KEEP_FIRST: "dup_drop"}
 
 
+def _choose_all_dups(table: str, action: str | None) -> None:
+    """Give every group the same action in the editor (None: show the saved decisions again)."""
+    st.session_state[f"dups_all_{table}"] = action
+    # a new key empties the editor, otherwise single choices made before would stay on top
+    st.session_state[f"dups_round_{table}"] = st.session_state.get(f"dups_round_{table}", 0) + 1
+
+
 def _duplicates_section(db: DatabaseManager, table: str, view: str, df: pd.DataFrame) -> None:
     if view == "Cleaned":
         st.info("Switch Version to Original to change decisions about duplicates.")
@@ -259,8 +270,21 @@ def _duplicates_section(db: DatabaseManager, table: str, view: str, df: pd.DataF
     else:
         rows = [{"excel_rows": ", ".join(map(str, g["rows"])), "copies": len(g["rows"]), "example": g["preview"],
                  "action": KEEP_FIRST if any(r in dropped for r in g["rows"][1:]) else KEEP_ALL} for g in groups]
+        if len(groups) > 1:
+            label, first, keep = st.columns([1.2, 1, 1], vertical_alignment="center")
+            label.markdown(f"Same choice for all {len(groups)} groups:")
+            first.button(KEEP_FIRST, key=f"dups_all_first_{table}", width="stretch",
+                         on_click=_choose_all_dups, args=(table, KEEP_FIRST))
+            keep.button(KEEP_ALL, key=f"dups_all_keep_{table}", width="stretch",
+                        on_click=_choose_all_dups, args=(table, KEEP_ALL))
+            chosen = st.session_state.get(f"dups_all_{table}")
+            if chosen:
+                rows = [{**r, "action": chosen} for r in rows]
+                st.caption(f"Every group is set to '{chosen}'. You can still change single groups below. "
+                           "Press **Apply decisions** to save.")
     edited = st.data_editor(
-        pd.DataFrame(rows), hide_index=True, width="stretch", key=f"dups_editor_{table}_{all_at_once}",
+        pd.DataFrame(rows), hide_index=True, width="stretch",
+        key=f"dups_editor_{table}_{all_at_once}_{st.session_state.get(f'dups_round_{table}', 0)}",
         disabled=["groups", "copies"] if all_at_once else ["excel_rows", "copies", "example"],
         column_config={"action": st.column_config.SelectboxColumn("action", options=list(DUP_LABELS), required=True)})
     if st.button("Apply decisions", type="primary", key=f"apply_dups_{table}"):
@@ -274,6 +298,7 @@ def _duplicates_section(db: DatabaseManager, table: str, view: str, df: pd.DataF
                     "Click an action cell and choose another option first.")
         else:
             _rebuild(db, table, clean.DUP_ACTIONS, ops)
+            _choose_all_dups(table, None)
             st.session_state["flash"] = "Decisions applied to the cleaned copy. Switch Version to Cleaned to see it."
             st.rerun()
 
@@ -387,7 +412,12 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
     st.caption("Click a cell in the **action** column to open its dropdown and choose. "
                "For 'Replace with value', also type the value in the last column.")
     label_of = {v: k for k, v in RULE_LABELS.items() if v}
-    current = {(o["row"], o["column"]): o for o in _existing_ops(db, table) if o["op"] in clean.RULE_ACTIONS}
+    existing = _existing_ops(db, table)
+    current = {(o["row"], o["column"]): o for o in existing if o["op"] in clean.RULE_ACTIONS}
+    corrected = text_corrections(db.get_table(table), report, existing, rules)
+    if corrected:
+        st.info(f"{plural(len(corrected), 'value')} below {'is' if len(corrected) == 1 else 'are'} already corrected "
+                "in the cleaned copy by your Text check fixes. Leave those on 'Keep flagged': nothing more to do.")
     per_column = len(report) > config.RULES_EDITOR_MAX_ROWS
     rows = []
     if per_column:
@@ -399,24 +429,35 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
                 (d["op"], d.get("value")) == (decided[0]["op"], decided[0].get("value")) for d in decided) else None
             if decided and cur is None:
                 st.caption(f"'{col}' has row-by-row decisions from before; Apply replaces them with the choice here.")
-            rows.append({"column": col, "violations": len(part), "problem": ", ".join(part["rule_broken"].unique()),
+            rows.append({"column": col, "violations": len(part),
+                         "already corrected": sum(c == col for _, c in corrected), "problem": ", ".join(part["rule_broken"].unique()),
                          "action": label_of.get(cur["op"], "Keep flagged") if cur else "Keep flagged",
                          "new_value": (cur.get("value") or "") if cur else ""})
-        disabled = ["column", "violations", "problem"]
+        disabled = ["column", "violations", "already corrected", "problem"]
     else:
         for r in report.itertuples(index=False):
             cur = current.get((int(r.excel_row), r.column))
             rows.append({"excel_row": int(r.excel_row), "column": r.column, "value": str(r.value),
                          "problem": r.rule_broken,
+                         "already corrected to": corrected.get((int(r.excel_row), r.column), ""),
                          "action": label_of.get(cur["op"], "Keep flagged") if cur else "Keep flagged",
                          "new_value": (cur.get("value") or "") if cur else ""})
-        disabled = ["excel_row", "column", "value", "problem"]
+        disabled = ["excel_row", "column", "value", "problem", "already corrected to"]
+    shown = pd.DataFrame(rows)
+    if not corrected:
+        shown = shown.drop(columns=["already corrected", "already corrected to"], errors="ignore")
     edited = st.data_editor(
-        pd.DataFrame(rows), hide_index=True, width="stretch", key=f"rules_editor_{table}_{per_column}",
+        shown, hide_index=True, width="stretch", key=f"rules_editor_{table}_{per_column}",
         disabled=disabled,
         column_config={"action": st.column_config.SelectboxColumn("action", options=list(RULE_LABELS), required=True),
                        "new_value": st.column_config.TextColumn("new value (only for 'Replace')")})
-    if st.button("Apply decisions", type="primary", key=f"apply_rules_{table}"):
+    lost = _lost_corrections(edited.to_dict("records"), corrected)
+    confirmed = True
+    if lost:
+        st.warning("\n".join(["These values are already corrected in Text check, so this is probably not needed:", ""]
+                             + [f"- {line}" for line in lost]))
+        confirmed = st.checkbox("I understand, do it anyway", key=f"lose_corrections_{table}_{hash(tuple(lost))}")
+    if st.button("Apply decisions", type="primary", key=f"apply_rules_{table}", disabled=not confirmed):
         if per_column:
             flagged = {c: [int(v) for v in part["excel_row"]] for c, part in report.groupby("column", sort=False)}
             decisions = [{**r, "rows": flagged[r["column"]], "label": r["column"]} for r in edited.to_dict("records")]
@@ -434,6 +475,32 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
             _rebuild(db, table, clean.RULE_ACTIONS, ops)
             st.session_state["flash"] = "Decisions applied to the cleaned copy. Switch Version to Cleaned to see it."
             st.rerun()
+
+
+def _lost_corrections(choices: list[dict], corrected: dict) -> list[str]:
+    """Choices that would drop or blank a value which Text check has already corrected, one sentence each."""
+    lines = []
+    for r in choices:
+        code, col = RULE_LABELS[r["action"]], r["column"]
+        if code not in ("rule_drop", "rule_blank"):
+            continue
+        if "excel_row" in r:
+            new = corrected.get((int(r["excel_row"]), col))
+            if new is None:
+                continue
+            what = (f"Row {r['excel_row']}, {_plain(col)}: {_plain(repr(r['value']))} is already "
+                    f"{_plain(repr(new))}.")
+            effect = ("Dropping deletes the whole row, with its other answers." if code == "rule_drop"
+                      else "Excluding it leaves the cell blank.")
+        else:
+            n = sum(c == col for _, c in corrected)
+            if not n:
+                continue
+            what = f"{_plain(col)}: {plural(n, 'value')} already corrected."
+            effect = ("Dropping deletes those whole rows, with their other answers." if code == "rule_drop"
+                      else "Excluding leaves those cells blank.")
+        lines.append(f"{what} {effect}")
+    return lines
 
 
 def _rule_ops(decisions: list[dict], types, rules: dict) -> tuple[list[dict], list[str]]:
@@ -594,7 +661,18 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
     st.dataframe(_quoted(plan), width="stretch", hide_index=True)
     st.caption(f"{plural(int(plan['rows_affected'].sum()), 'cell')} will change in the cleaned copy.")
     if st.button("✅ Approve and create cleaned table", type="primary"):
-        _rebuild(db, table, {"replace_text"}, [{"op": "replace_text", **f} for f in fixes])
+        text_ops = [{"op": "replace_text", **f} for f in fixes]
+        _rebuild(db, table, {"replace_text"}, text_ops)
+        applicable = {c: r for c, r in rules.items() if c in raw_df.columns}
+        corrected = text_corrections(raw_df, validate(raw_df, applicable), text_ops, applicable) if applicable else {}
+        dropped = sorted({o["row"] for o in _existing_ops(db, table)
+                          if o["op"] == "rule_drop" and (o["row"], o["column"]) in corrected})
+        if dropped:
+            st.session_state["flash_warning"] = (
+                f"Still dropped by your decisions in the Rules tab, although now corrected here: "
+                f"row {', '.join(map(str, dropped[:config.ROWS_IN_MESSAGE]))}"
+                f"{' and more' if len(dropped) > config.ROWS_IN_MESSAGE else ''}. "
+                "To keep them, set them to 'Keep flagged' in Rules and press Apply.")
         st.session_state["flash"] = "Cleaned table created. Switch Version to Cleaned to see it."
         st.rerun()
 
