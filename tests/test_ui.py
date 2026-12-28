@@ -236,3 +236,7 @@ def test_confirmed_relationships_give_roles_and_go_into_the_power_bi_package():
     pbi.session_state["db"] = db
     pbi.run()
     assert not pbi.exception and any("model.md" in c.value for c in pbi.caption)
+    pbi.selectbox[0].set_value("sales").run()
+    assert "Total Rows (sales)" in pbi.multiselect[0].options                   # unique in the model
+    pbi.selectbox[0].set_value("products").run()                                # not confirmed: a table on its own
+    assert not pbi.exception and "Total Rows" in pbi.multiselect[0].options

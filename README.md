@@ -62,6 +62,9 @@ a star schema suggestion.
   for rating scales, NPS for 0-10 scales, yes/no and TRUE/FALSE shares, and a Date table with month-over-month measures.
   Sales tables (recognised by column names such as revenue, amount, quantity, order or Turkish tutar, satış, adet,
   fatura) also get totals, Total Orders, Average Order Value and the monthly change in revenue
+- Number columns named like an ID (`order_id`, `Müşteri No`) are counted, not averaged; a saved range rule overrides this
+- For tables linked by a confirmed relationship, measure names that could repeat end with the table name
+  (`Total Rows (sales)`), because Power BI allows a measure name only once per model
 - Each measure comes with an explanation and its assumptions; choosing a measure also includes the measures it
   depends on (NPS needs Promoters % and Detractors %)
 - Downloads a .zip with the data (CSV, plus Parquet when pyarrow is installed), a Power Query (M) script with
