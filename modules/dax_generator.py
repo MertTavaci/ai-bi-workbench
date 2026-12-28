@@ -4,7 +4,8 @@ Every measure carries: a name, the DAX expression, a plain-language explanation,
 assumptions behind it. The generator only proposes measures it can justify from the data (an ID column, a rating scale,
 a yes/no column, a date column) instead of producing every possible measure.
 
-IMPORTANT: this code has not been executed inside Power BI Desktop. Paste the measures into Power BI and check them
+Every kind of measure was run once in Power BI Desktop (2026-12-28, demo model and a made-up survey) and matched SQL.
+The app itself never runs them: paste the measures into Power BI and check them
 against the app's own numbers (see the 'verify' notes in the export README).
 """
 from __future__ import annotations
@@ -232,7 +233,7 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None,
             continue
 
         if is_bool_dtype(s):
-            add(named(f"True % ({c})", c), f"DIVIDE(CALCULATE(COUNTROWS({T}), {col} = TRUE()), COUNT({col}))",
+            add(named(f"True % ({c})", c), f"DIVIDE(CALCULATE(COUNTROWS({T}), {col} = TRUE()), COUNTA({col}))",      # COUNT rejects TRUE/FALSE columns
                 f"Share of answered rows where {c} is TRUE. Blank rows are left out of the denominator.", [col])
             continue
 

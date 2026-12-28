@@ -21,7 +21,6 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
-| BL-026 | P2 | Idea | U | Power BI doğrulamasının kalanı | Sohbet döneminde kısmi doğrulama yapıldı (eski kodla, çalışan anketi): paket import edildi, Total Rows = 150 ve bir ortalama = 4.4899 SQL ile aynı, yenileme sonrası düzeltmeler göründü. Doğrulanmayan: NPS, top-box, Evet %, Date tablosu ilişkisi, MoM. Güncel kodla tekrar edilince README'deki "not verified" ifadesi güncellenir. |
 | BL-027 | P2 | Idea | U | Gerçek API ile AI doğrulaması | Gerçek anahtarla bir soru, prompt gösterimi ve en az bir hata mesajı (ör. geçersiz anahtar). API, Claude Pro'dan ayrı faturalanır. |
 | BL-028 | P3 | Idea | U | Repo public kontrolü | Örnek Excel dosyası repodan çıkarıldı; testler uydurma anket verisi kullanıyor. API anahtarı/token bulunmadı. Commit e-postasını GitHub noreply adresine geçirmeyi değerlendir. README'ye ekran görüntüsü, GitHub About ve topics. |
 
@@ -78,3 +77,5 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-035 | 2026-12-21 | Önerilen ilişkiyi onayla/reddet/geri al; kararlar `meta.relationships`'te kalıcı, reddedilen tekrar önerilmez, tablo silinince kararları da silinir. |
 | BL-036 | 2026-12-21 | Onaylı ilişkilerden fact/dimension/snowflake rolleri; Power BI paketine `model.md` (roller, ilişkiler, kardinalite, tek yön filtre, oluşturma adımları). Faz 4 tamamlandı. |
 | BL-037 | 2026-12-28 | DAX: bağlı tablolarda ölçü adları model genelinde tekil (`Total Rows (sales)`), sayısal ID kolonunun ortalaması yok, ID sayımında boşlar sayılmaz (DISTINCTCOUNTNOBLANK). |
+| BL-026 | 2026-12-28 | Power BI Desktop'ta doğrulandı: demo modelin 21 ölçüsü, 3 ilişkisi ve üç Power Query betiği; uydurma ankette 14 ölçü (NPS, top-box, Evet %, TRUE %). Hepsi SQL ile aynı. Power BI'ın harf büyüklüğünü ve sondaki boşluğu ayırt etmediği görüldü. Elle yapıştırma ve ilişkilerin kendiliğinden kurulması denenmedi. |
+| BL-038 | 2026-12-28 | TRUE/FALSE pay ölçüsü Power BI'da hata veriyordu (`COUNT` bu tipi kabul etmiyor); `COUNTA` oldu. BL-026 sırasında bulundu. |
