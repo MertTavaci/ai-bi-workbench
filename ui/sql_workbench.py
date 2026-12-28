@@ -5,6 +5,7 @@ from modules import ai_assistant, sql_engine
 from modules.database_manager import DatabaseManager
 from modules.sql_validator import validate_sql
 from ui.common import plural
+from ui.style import page_title
 
 
 def _load(sql: str) -> None:
@@ -57,7 +58,7 @@ def _ai_section(db: DatabaseManager, allowed: set[str]) -> None:
 
 
 def render(db: DatabaseManager) -> None:
-    st.title("SQL Workbench")
+    page_title("SQL Workbench")
     mapping = db.refresh_sql_views()
     if mapping.empty:
         st.info("No data yet. Load a file in **Data Explorer** first.")
@@ -78,13 +79,13 @@ def render(db: DatabaseManager) -> None:
     st.text_area("SQL", key="sql_text", height=180)
 
     run, save_name, save = st.columns([1, 3, 1], vertical_alignment="bottom")
-    if run.button("▶ Run query", type="primary", width="stretch"):
+    if run.button("Run query", icon=":material/play_arrow:", type="primary", width="stretch"):
         sql_now = st.session_state["sql_text"]
         source = "ai" if sql_now == st.session_state.get("ai_sql") else "manual"   # unchanged AI SQL is logged as 'ai'
         st.session_state["last_result"] = sql_engine.run_user_query(db, sql_now, source=source)
     name = save_name.text_input("Save this query as", key="save_name",
                                 placeholder="for example: average satisfaction by city")
-    if save.button("💾 Save", width="stretch"):
+    if save.button("Save", icon=":material/save:", width="stretch"):
         if name.strip() and st.session_state["sql_text"].strip():
             db.save_query(name, st.session_state["sql_text"])
             st.toast(f"Saved '{name.strip()}'")

@@ -4,7 +4,7 @@
 
 ```
 app.py                 Streamlit giriş noktası, sayfa yönlendirme, tek paylaşılan DatabaseManager (@st.cache_resource)
-ui/                    İnce sayfalar: overview, data_explorer, statistics, data_model, sql_workbench, powerbi, help_page
+ui/                    İnce sayfalar: overview, data_explorer, statistics, data_model, sql_workbench, powerbi, help_page; görünüm: style
 modules/               Mantık (Streamlit yok, unit-test'li)
   data_ingestion       bytes -> DataFrame; kodlama/ayırıcı tespiti, kolon adları, sessiz dönüşüm uyarıları
   data_profiling       özet, kolon profili, metin varyantları

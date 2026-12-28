@@ -228,3 +228,20 @@ def test_spearman_of_a_few_rows_is_exact(n, p):
 def test_long_numbers_keep_their_own_label_and_infinite_columns_are_left_out():
     assert st.frequencies(pd.Series([1234567, 1234568, 1234567]))["value"].tolist() == ["1234567", "1234568"]
     assert "x" in st.split_columns(pd.DataFrame({"x": [np.inf, -np.inf]}))[2]
+
+
+def test_normal_curve_has_the_same_area_as_the_bars_and_the_shape_is_put_in_words():
+    s = pd.Series(np.random.default_rng(0).normal(50, 10, 2000))
+    bins = st.histogram(s)
+    curve = st.normal_curve(s, bins)
+    area = np.trapezoid(curve["expected"], curve["x"])
+    assert area == pytest.approx(2000 * (bins["to"][0] - bins["from"][0]), rel=.01)
+    assert "evenly" in st.shape_text(st.describe(s))
+    assert "high values" in st.shape_text(st.describe(s ** 6)) and "low values" in st.shape_text(st.describe(-(s ** 6)))
+    assert st.shape_text(st.describe(pd.Series([1, 1, 1]))) == ""
+
+
+def test_a_weak_pair_is_not_presented_as_a_finding():
+    row = {"column A": "a", "column B": "b", "value": .1044, "n": 400, "p-value": .037, "corrected p": .111}
+    assert "No clear link" in st.strongest_text(pd.DataFrame([row]))
+    assert "Strongest link: a and b (-0.80, large)" in st.strongest_text(pd.DataFrame([{**row, "value": -.8, "corrected p": .001}]))

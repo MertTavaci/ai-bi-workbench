@@ -3,12 +3,36 @@
 maxUploadSize = 50
 
 [client]
-# Hides "Deploy" and other developer menus.
-toolbarMode = "minimal"
+# Hides "Deploy" and other developer menus, keeps the light/dark switch ("minimal" would hide that too).
+toolbarMode = "viewer"
 
-# Blue instead of Streamlit's red, so a selected item does not look like an error.
+# Neutral greys with blue only for selected items. Colours per page: ui/style.py.
+# The fonts are part of Windows 11 and macOS: nothing is downloaded.
+[theme]
+font = "'Segoe UI Variable Text', 'SF Pro Text', 'Segoe UI', system-ui, sans-serif"
+headingFont = "'Segoe UI Variable Display', 'SF Pro Display', 'Segoe UI', system-ui, sans-serif"
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+headingFontSizes = ["1.6rem", "1.2rem", "1.05rem", "1rem", "1rem", "1rem"]
+baseFontSize = 15
+baseRadius = "8px"
+showWidgetBorder = true
+
 [theme.light]
 primaryColor = "#2563eb"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f6f6f7"
+textColor = "#18181b"
+borderColor = "#e4e4e7"
+
+[theme.light.sidebar]
+backgroundColor = "#fafafa"
 
 [theme.dark]
 primaryColor = "#3b82f6"
+backgroundColor = "#0a0a0b"
+secondaryBackgroundColor = "#161618"
+textColor = "#ededef"
+borderColor = "#27272a"
+
+[theme.dark.sidebar]
+backgroundColor = "#0a0a0b"

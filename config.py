@@ -62,6 +62,7 @@ STATS_EXACT_ROWS = 8            # Spearman's p-value is counted exactly up to th
 STATS_EXACT_SPLITS = 20_000     # the same for the Mann-Whitney test: up to this many ways to split the rows
 STATS_SMALL_GROUP = 5           # below this the Kruskal-Wallis p-value is called approximate
 STATS_MAX_R_GAP = 0.2           # Pearson and Spearman further apart than this are pointed out
+STATS_SKEW_LIMIT = 0.5          # skewness closer to 0 than this is called even
 STATS_QQ_POINTS = 300
 STATS_MAX_BINS = 60             # bars in a histogram
 STATS_MAX_POINTS = 2000         # points drawn in a scatter chart

@@ -24,6 +24,10 @@ All pictures show the built-in demo data (**Load demo data** on the Overview pag
 **Text check:** spelling variants are found, and nothing changes until you choose which one to keep.
 ![Text check on the Data Explorer page listing four spellings of İstanbul](docs/images/text-check.png)
 
+**Statistics:** the test follows from the data, the result is a plain sentence, and a doubtful one gets a warning. Here one
+extreme order makes the link look stronger than it is.
+![Statistics page: Pearson and Spearman disagree, and the scatter chart shows the single outlier behind it](docs/images/statistics.png)
+
 **Data model:** confirmed relationships, orphan rows and the suggested star schema.
 ![Data Model page with two confirmed relationships and the fact and dimension tables](docs/images/data-model.png)
 
@@ -50,17 +54,19 @@ All pictures show the built-in demo data (**Load demo data** on the Overview pag
 **Cleaning with review and approval**
 - The original upload is never modified; cleaning creates a separate cleaned copy
 - For each issue the user chooses: keep flagged, set blank, replace with a value, or drop the row
-- Repeated rows: one click gives every group the same choice; single groups can still be changed before applying
+- Duplicates, Missing and Rules: one click gives every row of the decision table the same choice; single rows can
+  still be changed before applying
 - A value that Text check has already corrected is marked in Rules, and dropping its row asks for a confirmation
 - Every change is written to a transformation log and can be replayed from the original
 
 **Statistics**
 - All columns: mean with its 95% confidence interval, median, standard deviation, quartiles, skewness, kurtosis and
   IQR outliers for numbers; category counts. IDs and dates are left out, and the page says so
-- One column: histogram, box plot, normal Q-Q plot and Shapiro-Wilk, or a frequency table for ratings and categories
+- One column: histogram, box plot, normal curve, Q-Q plot and Shapiro-Wilk, or a frequency table for ratings and categories
 - Two columns: the test follows from the data. Number by category: Welch's t-test or ANOVA next to Mann-Whitney or
   Kruskal-Wallis, with corrected pairwise comparisons. Two numbers: Pearson, Spearman and a scatter chart. Two
   categories: chi-squared with Cramér's V, or Fisher's exact test when a 2x2 table is too small for it
+- Every term in the tables has a question mark with a one-sentence explanation, and every chart says how to read it
 - Every result has a plain sentence, an effect size and a note when the test is not reliable. Ratings such as 1-5
   are judged by the rank test
 - Correlation matrix with p-values corrected for the number of pairs (Benjamini-Hochberg)
