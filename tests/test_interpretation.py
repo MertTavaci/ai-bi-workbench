@@ -49,9 +49,9 @@ def test_no_clear_result_is_never_sold_as_proof_of_no_difference():
 
 
 def test_groups_name_the_highest_and_lowest_average_and_leave_tiny_groups_out():
-    df = pd.DataFrame({"pay": [10, 11, 12, 20, 21, 22, 30, 31, 32, 500], "team": list("aaabbbccc") + ["tiny"]})
+    df = pd.DataFrame({"pay": [10.5, 11.5, 12.5, 20.5, 21.5, 22.5, 30.5, 31.5, 32.5, 500.5], "team": list("aaabbbccc") + ["tiny"]})
     text = _text(ex.explain_groups(st.compare_groups(df, "pay", "team"), "pay", "team"))
-    assert "highest for c (31) and lowest for a (11)" in text and "tiny" not in text
+    assert "highest for c (31.5) and lowest for a (11.5)" in text and "tiny" not in text
     assert "every group differs" in text and "team is the reason" in text
 
 
@@ -76,3 +76,25 @@ def test_impossible_results_have_no_meaning():
 def test_number_column_tells_blanks_and_outliers():
     text = _text(ex.explain_number(st.describe(pd.Series([10, 12, 11, 13, 12, 11, 1000, None])), "pay", False))
     assert "12 or less" in text and "12% of the cells are blank" in text and "unusual values (1)" in text
+
+
+def _ratings(a, b):
+    df = pd.DataFrame({"score": a + b, "team": ["A"] * len(a) + ["B"] * len(b)})
+    return ex.explain_groups(st.compare_groups(df, "score", "team"), "score", "team")[0][1]
+
+
+def test_ratings_name_the_group_that_the_rank_test_puts_higher():
+    text = _ratings([4] * 22 + [0] * 8, [4] * 6 + [3] * 24)             # A ranks higher, B has the higher average
+    assert "tend to be highest for A and lowest for B" in text and "averages point the other way" in text
+    assert "2.933" in text and "3.2" in text
+    text = _ratings([4, 5, 5, 4, 5] * 4, [1, 2, 1, 3, 2] * 4)
+    assert "highest for A and lowest for B" in text and "other way" not in text
+
+
+def test_equal_groups_are_not_called_highest_and_lowest():
+    text = _ratings([4] * 24 + [0] * 6, [4] * 24 + [0] * 6)
+    assert "highest" not in text and "about the same" in text and "does not show" in text
+
+
+def test_a_p_value_next_to_the_limit_is_not_rounded_onto_it():
+    assert "4.9 of 100" in ex._chance(0.049) and "5.1 of 100" in ex._chance(0.051)

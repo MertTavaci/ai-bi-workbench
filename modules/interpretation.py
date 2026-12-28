@@ -5,6 +5,7 @@ far to trust it, what it does not show and what to check next. They only use num
 """
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 import config
@@ -27,7 +28,8 @@ def _chance(p: float) -> str:
     elif p < 0.01:
         often = f"in about {1000 * p:.0f} of 1,000 samples"
     else:
-        often = f"in about {100 * p:.0f} of 100 samples"
+        # 0.049 and 0.051 are on different sides of the limit, so they must not both read "5"
+        often = f"in about {100 * p:{'.3g' if round(100 * p) == 5 else '.0f'}} of 100 samples"
     return f"If there were nothing going on, chance alone would give a result at least this strong {often}."
 
 
@@ -47,9 +49,19 @@ def explain_groups(r: dict, number: str, category: str) -> list[tuple[str, str]]
     if "lead" not in r:
         return []
     groups = r["groups"][r["groups"]["n"] >= config.STATS_MIN_GROUP]
-    top, bottom = groups.loc[groups["mean"].idxmax()], groups.loc[groups["mean"].idxmin()]
-    averages = (f"The average {number} is highest for {top['group']} ({short(top['mean'])}) and lowest for "
-                f"{bottom['group']} ({short(bottom['mean'])}).")
+    means = groups.set_index("group")["mean"]
+    order = r["lead"].get("mean_ranks", means)
+    top, bottom = order.idxmax(), order.idxmin()
+    high, low = means[top], means[bottom]
+    if np.isclose(order[top], order[bottom]):
+        averages = f"{number} is about the same in every group."
+    elif order is means:
+        averages = f"The average {number} is highest for {top} ({short(high)}) and lowest for {bottom} ({short(low)})."
+    else:
+        averages = f"The values of {number} tend to be highest for {top} and lowest for {bottom}."
+        if high < low:
+            averages += (f" The averages point the other way ({short(high)} and {short(low)}), so compare the share of "
+                         "each answer too.")
     found = r["lead"]["p"] < config.STATS_ALPHA
     many, outliers = len(groups) > 2, int(groups["outliers"].sum())
     limits = (f"It does not say that {category} is the reason. The groups may also differ in other ways." if found
