@@ -92,7 +92,8 @@ def _digits(values: pd.Series) -> str:
 
 
 def _chart(data: pd.DataFrame, spec: dict, height: int = 280) -> None:
-    st.vega_lite_chart(data, {"height": height, "config": {"axisQuantitative": {"tickCount": 8}}, **spec}, width="stretch")
+    st.vega_lite_chart(data, {"height": height, "config": {"axisQuantitative": {"tickCount": 8}},
+                              "padding": {"left": 12, "top": 14, "right": 24, "bottom": 10}, **spec}, width="stretch")
 
 
 def _bars(freq: pd.DataFrame, title: str) -> None:

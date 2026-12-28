@@ -12,12 +12,14 @@ toolbarMode = "minimal"
 headingFont = "Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif"
 headingFontWeights = [600, 600, 600, 600, 600, 600]
 baseRadius = "10px"
+showWidgetBorder = true
 
 [theme.light]
 primaryColor = "#2563eb"
 backgroundColor = "#fbfcfe"
 secondaryBackgroundColor = "#eaeff8"
 textColor = "#172033"
+borderColor = "#c3d3ea"
 
 [theme.light.sidebar]
 backgroundColor = "#eff3fa"
