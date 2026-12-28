@@ -58,10 +58,10 @@ CORRELATION = "From -1 to +1: +1 means they rise together, -1 means one rises wh
 def _colors() -> dict:
     """The chart colours have a light and a dark step (validated palette of the dataviz guide)."""
     if is_dark():
-        return {"main": "#338ced", "bar": "#1b64be", "ink": "#e8edf7", "second": "#e76624", "low": "#eb6263",
-                "mid": "#2f3646", "high": "#338ced", "empty": "#0d1321"}
-    return {"main": "#257de0", "bar": "#257de0", "ink": "#172033", "second": "#f47230", "low": "#ec4647",
-            "mid": "#efefef", "high": "#257de0", "empty": "#fbfcfe"}
+        return {"main": "#338ced", "bar": "#1b64be", "ink": "#ededef", "second": "#e76624", "low": "#eb6263",
+                "mid": "#2a2a2f", "high": "#338ced", "empty": "#0a0a0b"}
+    return {"main": "#257de0", "bar": "#257de0", "ink": "#18181b", "second": "#f47230", "low": "#ec4647",
+            "mid": "#efefef", "high": "#257de0", "empty": "#ffffff"}
 
 
 def _table(df: pd.DataFrame, terms: dict | None = None) -> None:
@@ -410,9 +410,7 @@ def render(db: DatabaseManager) -> None:
         problems.warning("\n".join(lines))
 
     numbers, categories, left_out = stat.split_columns(df, rules)
-    section = st.radio("Show", [ALL, ONE, TWO, MATRIX], horizontal=True, label_visibility="collapsed", key="stats_section",
-                       captions=["A summary of the whole table", "One column in detail", "Is there a link or a difference?",
-                                 "All number columns at once"])
+    section = st.radio("Show", [ALL, ONE, TWO, MATRIX], horizontal=True, label_visibility="collapsed", key="stats_section")
     if not numbers and not categories:
         st.info("No number or category columns to analyse in this table.")
         _all_columns(df, numbers, categories, left_out)

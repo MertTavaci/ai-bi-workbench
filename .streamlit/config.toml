@@ -6,30 +6,33 @@ maxUploadSize = 50
 # Hides "Deploy" and other developer menus.
 toolbarMode = "minimal"
 
-# Blue instead of Streamlit's red, so a selected item does not look like an error. Colours per page: ui/style.py.
-# Bahnschrift is part of Windows (DIN Alternate on a Mac): nothing is downloaded.
+# Neutral greys with blue only for selected items. Colours per page: ui/style.py.
+# The fonts are part of Windows 11 and macOS: nothing is downloaded.
 [theme]
-headingFont = "Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif"
+font = "'Segoe UI Variable Text', 'SF Pro Text', 'Segoe UI', system-ui, sans-serif"
+headingFont = "'Segoe UI Variable Display', 'SF Pro Display', 'Segoe UI', system-ui, sans-serif"
 headingFontWeights = [600, 600, 600, 600, 600, 600]
-baseRadius = "10px"
+headingFontSizes = ["1.6rem", "1.2rem", "1.05rem", "1rem", "1rem", "1rem"]
+baseFontSize = 15
+baseRadius = "8px"
 showWidgetBorder = true
 
 [theme.light]
 primaryColor = "#2563eb"
-backgroundColor = "#fbfcfe"
-secondaryBackgroundColor = "#eaeff8"
-textColor = "#172033"
-borderColor = "#c3d3ea"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f6f6f7"
+textColor = "#18181b"
+borderColor = "#e4e4e7"
 
 [theme.light.sidebar]
-backgroundColor = "#eff3fa"
+backgroundColor = "#fafafa"
 
 [theme.dark]
 primaryColor = "#3b82f6"
-backgroundColor = "#0d1321"
-secondaryBackgroundColor = "#182136"
-textColor = "#e8edf7"
-borderColor = "#2a3650"
+backgroundColor = "#0a0a0b"
+secondaryBackgroundColor = "#161618"
+textColor = "#ededef"
+borderColor = "#27272a"
 
 [theme.dark.sidebar]
-backgroundColor = "#090e1a"
+backgroundColor = "#0a0a0b"

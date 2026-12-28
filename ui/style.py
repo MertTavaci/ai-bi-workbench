@@ -15,91 +15,77 @@ PAGE_LOOK = {
 
 CSS = """
 <style>
-  :root {%(glass)s --page: %(page)s; --good: %(good)s; --warn: %(warn)s; --soft: rgba(128,140,170,.09); --numbers: Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif;}
-  .block-container {padding-top: 2.2rem; max-width: 1300px;}
-  textarea[aria-label="SQL"] {font-family: monospace;}
+  :root {%(tones)s --page: %(page)s; --good: %(good)s; --warn: %(warn)s;}
+  .block-container {padding-top: 3rem; max-width: 1180px;}
+  h1, h2, h3 {letter-spacing: -.022em;}
+  textarea[aria-label="SQL"] {font-family: "Cascadia Code", Consolas, monospace; font-size: .85rem;}
+  [data-testid="stHeader"] {background: transparent;}
 
   /* help: small and quiet */
   [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {font-size: .78rem; line-height: 1.45;}
-  [data-testid="stTooltipIcon"] svg {width: .72rem; height: .72rem; opacity: .65;}
+  [data-testid="stTooltipIcon"] svg {width: .72rem; height: .72rem; opacity: .55;}
 
-  /* page header: the icon on a tile in the colour of the page */
-  [class*="st-key-page_head"] {padding: .85rem 1.1rem; border-radius: 14px;}
-  [class*="st-key-page_head"] h1 {padding: 0; margin: 0; font-size: 1.9rem; display: flex; align-items: center;}
+  /* page header: a plain title, the icon in the colour of the page */
+  [class*="st-key-page_head"] {padding-bottom: 1rem; margin-bottom: .4rem; border-bottom: 1px solid var(--line);}
+  [class*="st-key-page_head"] h1 {padding: 0; margin: 0; font-size: 1.6rem; display: flex; align-items: center;}
   [class*="st-key-page_head"] [data-testid="stMarkdownContainer"] {margin: 0;}
-  [class*="st-key-page_head"] h1 span[role="img"] {color: #fff; font-size: 1.5rem;
-     border-radius: 10px; padding: .45rem; margin-right: .7rem; line-height: 1;}
+  [class*="st-key-page_head"] h1 span[role="img"] {color: var(--page); font-size: 1.5rem; margin-right: .6rem; line-height: 1;}
 
   /* menu */
-  [data-testid="stSidebar"] [role="radiogroup"] {gap: .2rem; width: 100%%;}
-  [data-testid="stSidebar"] [role="radiogroup"] label {width: 100%%; padding: .5rem .7rem; border-radius: 10px; margin: 0;
-     border: 1px solid transparent;}
+  [data-testid="stSidebar"] {border-right: 1px solid var(--line);}
+  [data-testid="stSidebar"] h1 {font-size: 1.05rem; padding: 0 0 .5rem .65rem;}
+  [data-testid="stSidebar"] [role="radiogroup"] {gap: 1px; width: 100%%;}
   [data-testid="stSidebar"] [role="radiogroup"] > div {width: 100%%;}
-  [data-testid="stSidebar"] [role="radiogroup"] label span[role="img"] {margin-right: .5rem; font-size: 1.15rem;}
-  [data-testid="stSidebar"] [role="radiogroup"] label p {display: flex; align-items: center;}
-  [data-testid="stSidebar"] [role="radiogroup"] label:hover {background: var(--soft);}
-  [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p {font-weight: 600;}
+  [data-testid="stSidebar"] [role="radiogroup"] label {width: 100%%; padding: .38rem .65rem; border-radius: 7px; margin: 0;}
+  [data-testid="stSidebar"] [role="radiogroup"] label p {display: flex; align-items: center; font-size: .875rem; color: var(--quiet);}
+  [data-testid="stSidebar"] [role="radiogroup"] label span[role="img"] {margin-right: .6rem; font-size: 1.1rem;}
+  [data-testid="stSidebar"] [role="radiogroup"] label:hover {background: var(--hover);}
+  [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {background: var(--raised);}
+  [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p {color: var(--ink); font-weight: 500;}
   [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) span[role="img"] {color: var(--page);}
 
-  /* every choice between a few options: a row of buttons instead of circles */
+  /* a choice between a few options: one bar with the chosen part raised, no circles */
   [data-testid="stRadio"] label[data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) {display: none;}
-  [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"] {gap: .35rem;}
-  [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"] label {margin: 0; padding: .35rem .85rem; border-radius: 10px;}
-  [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"] label:hover {border-color: var(--page);}
-  [role="radiogroup"] label:has(input:focus-visible) {outline: 2px solid var(--page); outline-offset: 2px;}
-  [data-testid="stRadioCaption"] {padding: .15rem 0 0 .2rem; margin: 0;}
-  [data-testid="stRadio"] [data-testid="stCaptionContainer"] p {font-size: .68rem; line-height: 1.2;}
+  [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"] {gap: 2px; width: fit-content; padding: 3px; border-radius: 9px;
+     background: var(--hover); border: 1px solid var(--line);}
+  [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"] label {margin: 0; padding: .25rem .8rem; border-radius: 6px;}
+  [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"] label p {font-size: .84rem; color: var(--quiet);}
+  [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {background: var(--chosen);
+     box-shadow: 0 1px 2px rgba(0,0,0,.18);}
+  [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) p,
+  [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"] label:hover p {color: var(--ink);}
+  [role="radiogroup"] label:has(input:focus-visible) {outline: 2px solid var(--page); outline-offset: 1px;}
 
   /* number cards */
-  [data-testid="stMetric"] {padding: .8rem 1rem; border-radius: 14px;}
-  [data-testid="stMetricValue"] {font-family: var(--numbers); font-weight: 600;}
+  [data-testid="stMetric"] {padding: .85rem 1rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card);}
+  [data-testid="stMetricLabel"] p {font-size: .8rem; color: var(--quiet);}
+  [data-testid="stMetricValue"] {font-size: 1.95rem; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums;}
   [class*="st-key-card_good"] [data-testid="stMetricValue"] {color: var(--good);}
   [class*="st-key-card_warn"] [data-testid="stMetricValue"] {color: var(--warn);}
-  [class*="st-key-card_warn"] [data-testid="stMetric"] {border-color: color-mix(in srgb, var(--warn) 45%%, transparent);}
 
-  /* tabs in the colour of the page */
+  /* buttons: the main one is black on white (white on black in the light theme) */
+  [data-testid="stBaseButton-primary"] {background: var(--ink); color: var(--card); border: 1px solid var(--ink);}
+  [data-testid="stBaseButton-primary"]:hover {background: var(--ink); color: var(--card); border-color: var(--ink); opacity: .86;}
+  [data-testid="stBaseButton-secondary"] {background: var(--card); border: 1px solid var(--line);}
+  [data-testid="stBaseButton-secondary"]:hover {background: var(--raised); border-color: var(--line); color: inherit;}
+
+  /* charts, tabs, chosen columns */
+  [data-testid="stMultiSelect"] [data-tag] {background: var(--chosen); color: var(--ink); border: 1px solid var(--line);}
+  [data-testid="stMultiSelect"] [data-tag] button {color: var(--quiet);}
+  [data-testid="stVegaLiteChart"] {border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--line);}
+  [data-testid="stTabs"] [role="tab"] p {font-size: .875rem;}
   [data-testid="stTabs"] [role="tab"][aria-selected="true"], [data-testid="stTabs"] [role="tab"][aria-selected="true"] p
-     {color: var(--page); font-weight: 600;}
+     {color: var(--ink); font-weight: 500;}
   [data-testid="stTabs"] .react-aria-SelectionIndicator {background: var(--page) !important;}
-
-  /* Aero: soft light behind, glass panels above it. No blur filter: it is slow and the light is already soft. */
-  [data-testid="stApp"] {background:
-     radial-gradient(85vw 75vh at 90%% -10%%, color-mix(in srgb, var(--page) %(glow)s, transparent), transparent 70%%),
-     radial-gradient(85vw 75vh at 35%% 112%%, color-mix(in srgb, #14b8d4 %(glow)s, transparent), transparent 70%%),
-     radial-gradient(60vw 60vh at 0%% 0%%, color-mix(in srgb, #3b82f6 %(glow)s, transparent), transparent 70%%),
-     var(--base); background-attachment: fixed;}
-  [data-testid="stHeader"] {background: transparent;}
-  [data-testid="stVegaLiteChart"] {border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--edge);}
-  [data-testid="stSidebar"] {background: linear-gradient(180deg, var(--glass-top), var(--glass)); border-right: 1px solid var(--edge);}
-  [class*="st-key-page_head"], [data-testid="stMetric"], [data-testid="stExpander"] details, [data-testid="stFileUploaderDropzone"],
-  [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"] label, [data-testid="stBaseButton-secondary"] {
-     background: linear-gradient(180deg, var(--glass-top), var(--glass) 52%%, var(--glass-low)); border: 1px solid var(--edge);
-     box-shadow: inset 0 1px 0 var(--shine), 0 6px 20px var(--shadow);}
-  [class*="st-key-page_head"] {background: linear-gradient(180deg, var(--shine), transparent 50%%),
-     linear-gradient(90deg, color-mix(in srgb, var(--page) 42%%, transparent), var(--glass) 75%%);}
-
-  /* gloss: the bright upper half of an Aero button */
-  [class*="st-key-page_head"] h1 span[role="img"], [data-testid="stBaseButton-primary"] {
-     background: linear-gradient(180deg, rgba(255,255,255,.30), rgba(255,255,255,.08) 49%%, transparent 51%%), var(--fill);
-     border: 1px solid color-mix(in srgb, var(--fill) 70%%, #fff);
-     box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 4px 16px color-mix(in srgb, var(--fill) 45%%, transparent);}
-  [data-testid="stBaseButton-primary"] {--fill: var(--button); color: #fff;}
-  [class*="st-key-page_head"] h1 span[role="img"] {--fill: var(--page);}
-  [data-testid="stBaseButton-primary"]:hover, [data-testid="stBaseButton-secondary"]:hover {filter: brightness(1.1);}
-  [data-testid="stBaseButton-secondary"]:hover {border-color: var(--page); color: inherit;}
-  [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked),
-  [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {
-     background: linear-gradient(180deg, color-mix(in srgb, var(--page) 48%%, transparent), color-mix(in srgb, var(--page) 24%%, transparent));
-     border-color: var(--page); box-shadow: inset 0 1px 0 var(--shine), 0 0 16px color-mix(in srgb, var(--page) 35%%, transparent);}
 </style>
 """
 
-# Glass on dark and on light: base colour, panel shades, edge, top highlight, shadow, strength of the light behind.
-GLASS = {
-    True: "--base: #0b1530; --glass-top: rgba(150,180,240,.17); --glass: rgba(120,150,215,.09); --glass-low: rgba(120,150,215,.05);"
-          " --edge: rgba(165,195,255,.20); --shine: rgba(255,255,255,.14); --shadow: rgba(0,0,0,.28); --button: #2563eb;",
-    False: "--base: #eef5fd; --glass-top: rgba(255,255,255,.95); --glass: rgba(255,255,255,.62); --glass-low: rgba(255,255,255,.45);"
-           " --edge: rgba(90,130,190,.28); --shine: rgba(255,255,255,.85); --shadow: rgba(50,90,150,.10); --button: #2563eb;",
+# Neutral greys: text, quiet text, hairlines, and the few surfaces.
+TONES = {
+    True: "--ink: #ededef; --quiet: #a0a0a8; --line: rgba(255,255,255,.09); --card: #121214; --hover: rgba(255,255,255,.04);"
+          " --raised: rgba(255,255,255,.08); --chosen: #2a2a2f;",
+    False: "--ink: #18181b; --quiet: #63636b; --line: rgba(0,0,0,.10); --card: #ffffff; --hover: rgba(0,0,0,.035);"
+           " --raised: rgba(0,0,0,.06); --chosen: #ffffff;",
 }
 
 
@@ -109,9 +95,9 @@ def is_dark() -> bool:
 
 def apply(page: str) -> None:
     dark = is_dark()
-    st.markdown(CSS % {"page": PAGE_LOOK[page][1 if dark else 2], "good": "#0aac23" if dark else "#008a17",
-                       "warn": "#f2a600" if dark else "#a66e00",
-                       "glass": GLASS[dark], "glow": "34%" if dark else "26%"}, unsafe_allow_html=True)
+    st.markdown(CSS % {"page": PAGE_LOOK[page][1 if dark else 2], "good": "#34d17b" if dark else "#008a17",
+                       "warn": "#f5b83d" if dark else "#a66e00",
+                       "tones": TONES[dark]}, unsafe_allow_html=True)
 
 
 def menu_label(page: str) -> str:
