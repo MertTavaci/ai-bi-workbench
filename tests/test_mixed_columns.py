@@ -1,6 +1,8 @@
 """BL-040: Excel columns whose cells are of different kinds are loaded as text, with a warning."""
+import datetime as dt
 import io
 
+import openpyxl
 import pandas as pd
 import pytest
 
@@ -12,7 +14,11 @@ T = pd.Timestamp
 
 def _load(values, column="Puan"):
     buffer = io.BytesIO()
-    pd.DataFrame({"id": range(len(values)), column: values}).to_excel(buffer, index=False)
+    book = openpyxl.Workbook()                    # not DataFrame.to_excel: it writes times as text
+    book.active.append(["id", column])
+    for i, value in enumerate(values):
+        book.active.append([i, value])
+    book.save(buffer)
     table = ingest_file("karisik.xlsx", buffer.getvalue())[0]
     db = DatabaseManager(":memory:")
     stored = db.get_table(db.load_dataframe(table.df, table.table_name, table.source_file))[column]
@@ -49,3 +55,18 @@ def test_small_mixed_columns(values, expected):
 ])
 def test_columns_of_one_kind_are_left_alone(values):
     assert _load(values)[1] == []
+
+
+@pytest.mark.parametrize("values, expected, found", [
+    ([T("2026-01-01"), T("2026-01-02"), dt.time(9, 30)], ["2026-01-01", "2026-01-02", "09:30:00"], "2 dates, 1 time"),
+    ([dt.timedelta(hours=30), dt.timedelta(minutes=90), "yok"], ["30:00:00", "1:30:00", "yok"], "2 durations, 1 text"),
+    ([123456789012345, 5, "x"], ["123456789012345", "5", "x"], "2 numbers, 1 text"),   # 15 digits: Excel's limit
+])
+def test_times_durations_and_long_numbers(values, expected, found):
+    stored, warnings = _load(values)
+    assert stored.tolist() == expected and found in warnings[0]
+
+
+def test_a_cell_with_only_spaces_is_described():
+    stored, warnings = _load([1, 2, " ", 4])
+    assert stored.tolist() == ["1", "2", " ", "4"] and "row 4: a cell with only spaces" in warnings[0]
