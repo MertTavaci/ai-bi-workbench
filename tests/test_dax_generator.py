@@ -256,3 +256,20 @@ def test_a_table_on_its_own_keeps_the_short_names():
     assert "Total Rows" in m and "Total revenue" in m
     m = by_name(d.generate_measures(sales(), "sales", other_columns=["city"]))
     assert "Total Rows (sales)" in m and "Total revenue" in m              # only names that can repeat change
+
+
+@pytest.mark.parametrize("col", ["SatışNo", "FişNo", "SiparişNo", "MüşteriNo"])
+def test_joined_turkish_id_names_are_counted(col):
+    m = by_name(d.generate_measures(pd.DataFrame({col: [101, 102, 102, 103], "Tutar": [5.0] * 4}), "s"))
+    assert f"Distinct {col}" in m and f"Average {col}" not in m and f"Total {col}" not in m
+    assert "Total Tutar" in m
+
+
+def test_enjoyment_score_is_not_a_key():
+    assert "Average Keyif" in by_name(d.generate_measures(pd.DataFrame({"Keyif": [1, 3, 5, 4]}), "s"))
+
+
+def test_only_a_range_rule_turns_an_id_into_a_number():
+    df = pd.DataFrame({"Posta Kodu": [34000, 34000, 6000]})
+    rule = {"Posta Kodu": {"type": "allowed", "values": ["34000", "6000"]}}
+    assert "Average Posta Kodu" not in by_name(d.generate_measures(df, "s", rule))

@@ -98,7 +98,7 @@ def _yes_no_column(s: pd.Series) -> str | None:
 
 
 def _name_has(column: str, words: tuple[str, ...]) -> bool:
-    column = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(column))      # "OrderID" -> "Order ID"
+    column = re.sub(r"(?<=[a-zçğıöşü])(?=[A-ZÇĞİÖŞÜ])", " ", str(column))      # "OrderID" -> "Order ID"
     tokens = [tok for tok in re.split(r"[^a-z0-9]+", normalize_text(column)) if tok]
     return any(tok == w or (tok.startswith(w) and len(tok) - len(w) <= 3) for tok in tokens for w in words)
 
@@ -165,7 +165,7 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None,
     id_col = _id_column(df)
     if id_col:
         add(named(f"Distinct {id_col}", id_col), f"DISTINCTCOUNTNOBLANK({dax_col(table, id_col)})",
-            f"Number of different values in {id_col}. Differs from {rows} when an ID appears more than once.",
+            f"Number of different values in {id_col}. Differs from {rows} when an ID is blank or appears more than once.",
             [dax_col(table, id_col)], "Assumes this column identifies one record (looks like an ID: nearly all values are unique).")
 
     date_col = None
@@ -182,7 +182,7 @@ def generate_measures(df: pd.DataFrame, table: str, rules: dict | None = None,
         col = dax_col(table, c)
 
         if is_numeric_dtype(s) and not is_bool_dtype(s):
-            if name_ends_like_id(c) and c not in rules and (s.dropna() % 1 == 0).all():
+            if name_ends_like_id(c) and rules.get(c, {}).get("type") != "range" and (s.dropna() % 1 == 0).all():
                 add(named(f"Distinct {c}", c), f"DISTINCTCOUNTNOBLANK({col})",
                     f"Number of different values in {c}. It is not averaged: the numbers are labels.", [col],
                     "Treated as an ID because of its name. If it is a real number, save a range rule for it.")

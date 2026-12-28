@@ -15,17 +15,17 @@ POSSIBLE = "Possible key"
 NOT_IN_POWER_BI = "Not unique in Power BI"
 REPORT_COLUMNS = ["column", "verdict", "rows", "distinct", "reason"]
 
-# Words that make a column name look like an identifier. Two-letter words must match a whole word, so 'notes'
+# Words that make a column name look like an identifier. Short words must match a whole word, so 'notes'
 # is not 'no'; longer words may carry a short suffix ('kodu', 'numarası', 'codes').
-SHORT_ID_WORDS = ("id", "no", "nr")
-LONG_ID_WORDS = ("key", "kod", "code", "number", "numara")
+SHORT_ID_WORDS = ("id", "no", "nr", "key", "keys")       # not "keyif"
+LONG_ID_WORDS = ("kod", "code", "number", "numara")
 
 
 def _tokens(column: str) -> list[str]:
     name = str(column).strip()
     if re.fullmatch(r"[A-Z]{2,}ID", name) and name not in ("VALID", "PAID", "VOID"):
         name = name[:-2] + " ID"                                       # "ORDERID" -> "ORDER ID"
-    name = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name)                  # "OrderID" -> "Order ID"
+    name = re.sub(r"(?<=[a-zçğıöşü])(?=[A-ZÇĞİÖŞÜ])", " ", name)                  # "OrderID" -> "Order ID"
     return [t for t in re.split(r"[^a-z0-9]+", normalize_text(name)) if t]
 
 
