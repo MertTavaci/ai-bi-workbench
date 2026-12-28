@@ -72,6 +72,8 @@ extreme order makes the link look stronger than it is.
 - Correlation matrix with p-values corrected for the number of pairs (Benjamini-Hochberg)
 - Works on the cleaned copy or the original; values that break a rule can be left out, and repeated rows or one
   group spelled in two ways are pointed out because they distort the results
+- "What does this mean?" explains a result in plain words with fixed rules (no AI): how sure it is, what it does not say and
+  what to check next. It names a single row that changes a correlation a lot
 
 **Data Model**
 - Key candidates per table: columns with no blanks and no repeats; an ID-like name (`customer_id`, `Müşteri No`,
@@ -126,7 +128,7 @@ extreme order makes the link look stronger than it is.
     config.py         settings
     modules/          data_ingestion, data_profiling, data_cleaning, validation,
                       database_manager (all DuckDB access), sql_validator, sql_engine,
-                      ai_assistant, statistics, dax_generator, powerbi_export
+                      ai_assistant, statistics, interpretation, dax_generator, powerbi_export
     ui/               Streamlit pages
     tests/            pytest suite
 

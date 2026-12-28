@@ -284,6 +284,7 @@ def compare_groups(df: pd.DataFrame, number: str, category: str) -> dict:
         verdict = f"{number} differs between the {category} groups more than chance alone easily explains"
     else:
         verdict = f"No clear difference in {number} between the {category} groups. Chance alone could explain it"
+    result["lead"] = {"p": float(lead[3]), "size": "" if np.isnan(lead[5]) else size_word(lead[5], lead[6])}
     size = "" if np.isnan(lead[5]) else f"; the effect is {size_word(lead[5], lead[6])}"
     result["headline"] = f"{verdict} ({lead[0]}, {p_text(lead[3])}{size}).{difference}"
     return result
@@ -321,6 +322,24 @@ def _r_p(r: float, n: int) -> float:
     return float(2 * stats.t.sf(abs(r) * ((n - 2) / max(1 - r * r, 1e-300)) ** 0.5, n - 2))
 
 
+def _one_row(x: pd.Series, y: pd.Series, r: float) -> dict | None:
+    """The row whose removal changes Pearson's r most, if that is more than STATS_MAX_R_GAP."""
+    n = len(x)
+    dx, dy = (x - x.mean()).to_numpy(), (y - y.mean()).to_numpy()
+    k = n / (n - 1)                                             # sums without row i = sums - k * its own part
+    with np.errstate(all="ignore"):
+        sx, sy = (dx ** 2).sum() - k * dx ** 2, (dy ** 2).sum() - k * dy ** 2
+        without = ((dx * dy).sum() - k * dx * dy) / np.sqrt(sx * sy)
+    # a column that is constant without the row has no r (only a rounding remainder)
+    without[(sx <= 1e-9 * (dx ** 2).sum()) | (sy <= 1e-9 * (dy ** 2).sum())] = NAN
+    if np.isnan(without).all():
+        return None
+    i = int(np.nanargmax(np.abs(without - r)))
+    if abs(without[i] - r) <= config.STATS_MAX_R_GAP:
+        return None
+    return {"x": float(x.iloc[i]), "y": float(y.iloc[i]), "r": float(r), "without": float(without[i])}
+
+
 def correlate(df: pd.DataFrame, a: str, b: str) -> dict:
     x, y = _numbers(df[a]), _numbers(df[b])
     both = x.index.intersection(y.index)
@@ -355,6 +374,8 @@ def correlate(df: pd.DataFrame, a: str, b: str) -> dict:
     ranks = is_rating(df[a]) or is_rating(df[b])
     name, r, p = (("Spearman rho", rho, rho_p) if ranks
                   else ("Pearson r", pearson.statistic, pearson.pvalue))
+    result["lead"] = {"p": float(p), "size": size_word(r, R_STEPS), "value": float(r)}
+    result["one_row"] = _one_row(x, y, pearson.statistic)
     if p < config.STATS_ALPHA:
         result["headline"] = (f"When {a} goes up, {b} tends to go {'up' if r > 0 else 'down'}. The link is "
                               f"{size_word(r, R_STEPS)} ({name} = {r:.2f}, {p_text(p)}).")
@@ -421,6 +442,7 @@ def cross_table(df: pd.DataFrame, a: str, b: str) -> dict:
             note += " Merging small categories would help."
         result["notes"].append(note)
     result["tests"] = pd.DataFrame(rows)
+    result["lead"] = {"p": float(p), "size": word}
     start = f"{a} and {b} are related" if p < config.STATS_ALPHA else f"No clear link between {a} and {b}"
     result["headline"] = f"{start} ({lead}, {p_text(p)}; Cramér's V = {v:.2f}, {word})."
     return result
