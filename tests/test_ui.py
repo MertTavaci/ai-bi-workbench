@@ -412,13 +412,13 @@ def test_one_click_gives_every_duplicate_group_the_same_choice():
     at = AppTest.from_function(_feedback_page, default_timeout=60).run()
     actions = lambda: list(next(d.value for d in at.dataframe if "copies" in d.value.columns)["action"])  # noqa: E731
     assert actions() == ["Keep all copies (flagged)"] * 3
-    at.button(key="dups_all_first_t").click().run()
+    at.button(key="all_dups_0_t").click().run()
     assert actions() == ["Keep first, drop repeats"] * 3
     db = at.session_state["db"]
     assert not db.has_cleaned("t")                                       # nothing changes before Apply
     at.button(key="apply_dups_t").click().run()
     assert not at.exception and len(db.get_cleaned("t")) == 8
-    at.button(key="dups_all_keep_t").click().run()
+    at.button(key="all_dups_1_t").click().run()
     at.button(key="apply_dups_t").click().run()
     assert not at.exception and len(db.get_cleaned("t")) == 11
 
@@ -512,3 +512,51 @@ def test_statistics_page_survives_a_continuous_column_and_odd_tables():
 def test_statistics_warns_when_one_group_is_spelled_in_two_ways():
     at = _stats_page("Two columns")                                    # Şehir holds 'Ankara' and 'ankara '
     assert any("Şehir" in w.value and "spelled" in w.value for w in at.warning)
+
+
+# ---------- one choice for all rows, also in Missing and Rules (BL-044) ----------
+def _bulk_page() -> None:
+    import pandas as pd
+    import streamlit as st
+
+    from modules.database_manager import DatabaseManager
+    from ui import data_explorer
+
+    if "db" not in st.session_state:
+        db = DatabaseManager(":memory:")
+        db.load_dataframe(pd.DataFrame({
+            "no": range(8), "Şehir": ["İzmir", None, "Bursa", "İzmir", "Van", "Van", "Van", "Van"],
+            "puan": [1, 2, None, 99, 0, 3, 3, 3], "Eğitim": ["Evet", "Hayır", "Evet", "Hayır", "Evet", "Hayır", "Hayir", "Evet"]}),
+            "t", "t.csv")
+        db.save_rules("t", {"puan": {"type": "range", "min": 1, "max": 5},
+                            "Eğitim": {"type": "allowed", "values": ["Evet", "Hayır"]}})
+        st.session_state["db"] = db
+    data_explorer.render(st.session_state["db"])
+
+
+def _decisions(at, column: str) -> list[str]:
+    return list(next(d.value for d in at.dataframe if {"action", column} <= set(d.value.columns))["action"])
+
+
+def test_all_blanks_can_get_the_same_choice():
+    at = AppTest.from_function(_bulk_page, default_timeout=60).run()
+    db = at.session_state["db"]
+    _button(at, "Drop rows with a blank here").click().run()
+    assert set(_decisions(at, "blank_cells")) == {"Drop rows with a blank here"} and not db.has_cleaned("t")
+    at.button(key="apply_missing_t").click().run()
+    assert not at.exception and len(db.get_cleaned("t")) == 6
+    _button(at, "Keep blank").click().run()
+    at.button(key="apply_missing_t").click().run()
+    assert not at.exception and len(db.get_cleaned("t")) == 8
+
+
+def test_all_rule_violations_can_get_the_same_choice_but_corrected_values_are_kept():
+    at = AppTest.from_function(_bulk_page, default_timeout=60).run()
+    _button(at, "Approve and create cleaned table").click().run()                    # Hayir -> Hayır, row 8
+    _button(at, "Drop whole row").click().run()
+    assert _decisions(at, "problem") == ["Drop whole row"] * 2 + ["Keep flagged"]
+    assert not at.button(key="apply_rules_t").disabled                               # so nothing to confirm
+    at.button(key="apply_rules_t").click().run()
+    cleaned = at.session_state["db"].get_cleaned("t")
+    assert not at.exception and cleaned["no"].tolist() == [0, 1, 2, 5, 6, 7] and "Hayir" not in set(cleaned["Eğitim"])
+    assert not any("All rows were set" in c.value for c in at.caption)               # saved: back to the normal view

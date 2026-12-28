@@ -222,6 +222,7 @@ def _rules_editor(db: DatabaseManager, table: str, df: pd.DataFrame) -> None:
                     st.error(e)
             else:
                 db.save_rules(table, new_rules)
+                _set_all(table, "rules", None)           # other rules give other rows: start from the saved decisions
                 st.session_state["flash"] = f"Saved {len(new_rules)} rule(s) for this table."
                 st.rerun()
 
@@ -231,11 +232,27 @@ KEEP_FIRST = "Keep first, drop repeats"
 DUP_LABELS = {KEEP_ALL: None, KEEP_FIRST: "dup_drop"}
 
 
-def _choose_all_dups(table: str, action: str | None) -> None:
-    """Give every group the same action in the editor (None: show the saved decisions again)."""
-    st.session_state[f"dups_all_{table}"] = action
+def _set_all(table: str, tab: str, action: str | None) -> None:
+    """Give every row of a tab's decision table the same action (None: show the saved decisions again)."""
+    st.session_state[f"all_{tab}_{table}"] = action
     # a new key empties the editor, otherwise single choices made before would stay on top
-    st.session_state[f"dups_round_{table}"] = st.session_state.get(f"dups_round_{table}", 0) + 1
+    st.session_state[f"round_{tab}_{table}"] = st.session_state.get(f"round_{tab}_{table}", 0) + 1
+
+
+def _editor_round(table: str, tab: str) -> int:
+    return st.session_state.get(f"round_{tab}_{table}", 0)
+
+
+def _set_all_buttons(table: str, tab: str, actions: list[str], note: str = "") -> None:
+    """Shown under a decision table: one button per action that makes sense for every row."""
+    label, *places = st.columns([1] + [1.4] * len(actions), vertical_alignment="center")
+    label.markdown("Set all rows to:")
+    for i, (place, action) in enumerate(zip(places, actions)):
+        place.button(action, key=f"all_{tab}_{i}_{table}", width="stretch", on_click=_set_all, args=(table, tab, action))
+    chosen = st.session_state.get(f"all_{tab}_{table}")
+    if chosen:
+        st.caption(f"All rows were set to '{chosen}'{note}. You can still change single rows. "
+                   "Press **Apply decisions** to save.")
 
 
 def _duplicates_section(db: DatabaseManager, table: str, view: str, df: pd.DataFrame) -> None:
@@ -256,23 +273,16 @@ def _duplicates_section(db: DatabaseManager, table: str, view: str, df: pd.DataF
     else:
         rows = [{"excel_rows": ", ".join(map(str, g["rows"])), "copies": len(g["rows"]), "example": g["preview"],
                  "action": KEEP_FIRST if any(r in dropped for r in g["rows"][1:]) else KEEP_ALL} for g in groups]
-        if len(groups) > 1:
-            label, first, keep = st.columns([1.2, 1, 1], vertical_alignment="center")
-            label.markdown(f"Same choice for all {len(groups)} groups:")
-            first.button(KEEP_FIRST, key=f"dups_all_first_{table}", width="stretch",
-                         on_click=_choose_all_dups, args=(table, KEEP_FIRST))
-            keep.button(KEEP_ALL, key=f"dups_all_keep_{table}", width="stretch",
-                        on_click=_choose_all_dups, args=(table, KEEP_ALL))
-            chosen = st.session_state.get(f"dups_all_{table}")
-            if chosen:
-                rows = [{**r, "action": chosen} for r in rows]
-                st.caption(f"Every group is set to '{chosen}'. You can still change single groups below. "
-                           "Press **Apply decisions** to save.")
+        chosen = st.session_state.get(f"all_dups_{table}")
+        if chosen:
+            rows = [{**r, "action": chosen} for r in rows]
     edited = st.data_editor(
         pd.DataFrame(rows), hide_index=True, width="stretch",
-        key=f"dups_editor_{table}_{all_at_once}_{st.session_state.get(f'dups_round_{table}', 0)}",
+        key=f"dups_editor_{table}_{all_at_once}_{_editor_round(table, 'dups')}",
         disabled=["groups", "copies"] if all_at_once else ["excel_rows", "copies", "example"],
         column_config={"action": st.column_config.SelectboxColumn("action", options=list(DUP_LABELS), required=True)})
+    if len(rows) > 1:
+        _set_all_buttons(table, "dups", [KEEP_FIRST, KEEP_ALL])
     if st.button("Apply decisions", type="primary", key=f"apply_dups_{table}"):
         ops = []
         choices = edited.to_dict("records")
@@ -284,7 +294,7 @@ def _duplicates_section(db: DatabaseManager, table: str, view: str, df: pd.DataF
                     "Click an action cell and choose another option first.")
         else:
             _rebuild(db, table, clean.DUP_ACTIONS, ops)
-            _choose_all_dups(table, None)
+            _set_all(table, "dups", None)
             st.session_state["flash"] = "Decisions applied to the cleaned copy. Switch Version to Cleaned to see it."
             st.rerun()
 
@@ -430,14 +440,21 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
                          "action": label_of.get(cur["op"], "Keep flagged") if cur else "Keep flagged",
                          "new_value": (cur.get("value") or "") if cur else ""})
         disabled = ["excel_row", "column", "value", "problem", "already corrected to"]
+    chosen = st.session_state.get(f"all_rules_{table}")
+    if chosen:                          # a value that Text check already corrected needs no decision
+        rows = [{**r, "new_value": "", "action": "Keep flagged" if _needs_nothing(r, corrected) else chosen} for r in rows]
     shown = pd.DataFrame(rows)
     if not corrected:
         shown = shown.drop(columns=["already corrected", "already corrected to"], errors="ignore")
     edited = st.data_editor(
-        shown, hide_index=True, width="stretch", key=f"rules_editor_{table}_{per_column}",
+        shown, hide_index=True, width="stretch",
+        key=f"rules_editor_{table}_{per_column}_{_editor_round(table, 'rules')}",
         disabled=disabled,
         column_config={"action": st.column_config.SelectboxColumn("action", options=list(RULE_LABELS), required=True),
                        "new_value": st.column_config.TextColumn("new value (only for 'Replace')")})
+    if len(rows) > 1:
+        _set_all_buttons(table, "rules", [k for k, v in RULE_LABELS.items() if v != "rule_replace"],
+                         ", except values already corrected in Text check" if corrected else "")
     lost = _lost_corrections(edited.to_dict("records"), corrected)
     confirmed = True
     if lost:
@@ -460,8 +477,16 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
                     "Click an action cell and choose another option first.")
         else:
             _rebuild(db, table, clean.RULE_ACTIONS, ops)
+            _set_all(table, "rules", None)
             st.session_state["flash"] = "Decisions applied to the cleaned copy. Switch Version to Cleaned to see it."
             st.rerun()
+
+
+def _needs_nothing(row: dict, corrected: dict) -> bool:
+    """Is every value behind this row of the Rules table already corrected in Text check?"""
+    if "excel_row" in row:
+        return (row["excel_row"], row["column"]) in corrected
+    return row["already corrected"] == row["violations"]
 
 
 def _lost_corrections(choices: list[dict], corrected: dict) -> list[str]:
@@ -537,11 +562,17 @@ def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFram
                      "blank_pct": round(100 * blanks[c] / len(df), 2),
                      "action": label_of.get(cur["op"], KEEP_BLANK) if cur else KEEP_BLANK,
                      "fill_value": (cur.get("value") or "") if cur else ""})
+    chosen = st.session_state.get(f"all_missing_{table}")
+    if chosen:
+        rows = [{**r, "action": chosen, "fill_value": ""} for r in rows]
     edited = st.data_editor(
-        pd.DataFrame(rows), hide_index=True, width="stretch", key=f"missing_editor_{table}",
+        pd.DataFrame(rows), hide_index=True, width="stretch",
+        key=f"missing_editor_{table}_{_editor_round(table, 'missing')}",
         disabled=["column", "blank_cells", "blank_pct"],
         column_config={"action": st.column_config.SelectboxColumn("action", options=list(MISSING_LABELS), required=True),
                        "fill_value": st.column_config.TextColumn("value (only for 'Fill')")})
+    if len(rows) > 1:                   # no button for 'Fill': each column needs its own value
+        _set_all_buttons(table, "missing", [k for k, v in MISSING_LABELS.items() if v != "missing_fill"])
     if st.button("Apply decisions", type="primary", key=f"apply_missing_{table}"):
         ops, errors = [], []
         for r in edited.to_dict("records"):
@@ -570,6 +601,7 @@ def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFram
                     "Click an action cell and choose another option first.")
         else:
             _rebuild(db, table, clean.MISSING_ACTIONS, ops)
+            _set_all(table, "missing", None)
             st.session_state["flash"] = "Decisions applied to the cleaned copy. Switch Version to Cleaned to see it."
             st.rerun()
 
