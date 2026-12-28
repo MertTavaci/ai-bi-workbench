@@ -2,7 +2,7 @@
 import streamlit as st
 
 from modules.database_manager import DatabaseLocked, DatabaseManager
-from ui import data_explorer, data_model, help_page, overview, powerbi, sql_workbench
+from ui import data_explorer, data_model, help_page, overview, powerbi, sql_workbench, statistics
 
 st.set_page_config(page_title="BI Workbench", page_icon="📊", layout="wide")
 
@@ -27,6 +27,7 @@ def get_db() -> DatabaseManager:
 PAGES = {
     "Overview": overview.render,
     "Data Explorer": data_explorer.render,
+    "Statistics": statistics.render,
     "Data Model": data_model.render,
     "SQL Workbench": sql_workbench.render,
     "Power BI": powerbi.render,
@@ -40,5 +41,5 @@ except DatabaseLocked as exc:   # not cached, so reloading the page tries again
     st.stop()
 st.sidebar.title("📊 BI Workbench")
 page = st.sidebar.radio("Navigate", list(PAGES), label_visibility="collapsed")
-st.sidebar.caption("Data prep, SQL, AI assist and Power BI export")
+st.sidebar.caption("Data prep, statistics, SQL, AI assist and Power BI export")
 PAGES[page](db)

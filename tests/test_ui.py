@@ -28,7 +28,7 @@ def _page(page_name: str, with_data: bool) -> None:
 
     from modules.data_ingestion import ingest_file
     from modules.database_manager import DatabaseManager
-    from ui import data_explorer, data_model, help_page, overview, powerbi, sql_workbench
+    from ui import data_explorer, data_model, help_page, overview, powerbi, sql_workbench, statistics
 
     if "db" not in st.session_state:
         db = DatabaseManager(":memory:")
@@ -50,11 +50,12 @@ def _page(page_name: str, with_data: bool) -> None:
                 db.save_rules(name, {"Memnuniyet (1-5)": {"type": "range", "min": 1, "max": 5}})
         st.session_state["db"] = db
     pages = {"overview": overview, "data_explorer": data_explorer, "data_model": data_model,
-             "sql_workbench": sql_workbench, "powerbi": powerbi, "help": help_page}
+             "sql_workbench": sql_workbench, "powerbi": powerbi, "help": help_page,
+             "statistics": statistics}
     pages[page_name].render(st.session_state["db"])
 
 
-PAGES = ["overview", "data_explorer", "data_model", "sql_workbench", "powerbi", "help"]
+PAGES = ["overview", "data_explorer", "data_model", "sql_workbench", "powerbi", "help", "statistics"]
 
 
 @pytest.mark.parametrize("with_data", [False, True], ids=["empty", "survey"])
@@ -455,3 +456,59 @@ def test_help_is_its_own_page_and_not_on_the_overview():
     assert not at.expander and not any("on this computer" in m.value for m in at.markdown)
     at = AppTest.from_function(_page, args=("help", True), default_timeout=60).run()
     assert any("on this computer" in m.value for m in at.markdown)
+
+
+# ---------- statistics page ----------
+def _stats_page(section: str):
+    at = AppTest.from_function(_page, args=("statistics", True), default_timeout=60).run()
+    return at.radio(key="stats_section").set_value(section).run()
+
+
+def test_statistics_can_leave_out_values_that_break_a_rule():
+    at = _stats_page("All columns")
+    top = lambda: next(d.value for d in at.dataframe if "skewness" in d.value.columns).set_index("column")["max"]  # noqa: E731
+    assert top()["Memnuniyet (1-5)"] == 9 and any("break your rules" in w.value for w in at.warning)
+    assert any("repeat an earlier row" in w.value for w in at.warning)
+    next(c for c in at.checkbox if "break your rules" in c.label).check().run()
+    assert not at.exception and top()["Memnuniyet (1-5)"] == 5
+
+
+@pytest.mark.parametrize("a, b, expected", [
+    ("Memnuniyet (1-5)", "Şehir", "Kruskal-Wallis"), ("Memnuniyet (1-5)", "Tavsiye (0-10)", "Spearman rho"),
+    ("Şehir", "Tekrar alım niyeti", "Chi-squared"), ("Tekrar alım niyeti", "Tavsiye (0-10)", "Mann-Whitney U")])
+def test_two_columns_choose_the_test_from_the_kind_of_columns(a, b, expected):
+    at = _stats_page("Two columns")
+    next(s for s in at.selectbox if s.label == "First column").set_value(a).run()
+    next(s for s in at.selectbox if s.label == "Second column").set_value(b).run()
+    assert not at.exception and any(expected in d.value.astype(str).to_string() for d in at.dataframe)
+
+
+def test_every_column_can_be_described_and_correlated():
+    at = _stats_page("One column")
+    box = next(s for s in at.selectbox if s.label == "Column")
+    assert "Tarih" not in box.options and "Katılımcı No" not in box.options
+    for col in box.options:
+        next(s for s in at.selectbox if s.label == "Column").set_value(col).run()
+        assert not at.exception, col
+    at.radio(key="stats_section").set_value("Correlations").run()
+    assert not at.exception and any("corrected p" in d.value.columns for d in at.dataframe)
+
+
+def test_statistics_page_survives_a_continuous_column_and_odd_tables():
+    from modules.demo_data import build_demo
+    at = AppTest.from_function(_page, args=("statistics", False), default_timeout=60).run()
+    db = at.session_state["db"]
+    db.load_dataframe(build_demo()["sales"], "sales", "x")
+    db.load_dataframe(pd.DataFrame({"note": [f"n{i}" for i in range(30)]}), "text_only", "x")
+    db.load_dataframe(pd.DataFrame({"v": [1.5], "w": [2.5]}), "one_row", "x")
+    at.run()
+    for table in ("sales", "text_only", "one_row"):
+        at.selectbox(key="stats_table").set_value(table).run()
+        for section in ("All columns", "One column", "Two columns", "Correlations"):
+            at.radio(key="stats_section").set_value(section).run()
+            assert not at.exception, (table, section)
+
+
+def test_statistics_warns_when_one_group_is_spelled_in_two_ways():
+    at = _stats_page("Two columns")                                    # Şehir holds 'Ankara' and 'ankara '
+    assert any("Şehir" in w.value and "spelled" in w.value for w in at.warning)

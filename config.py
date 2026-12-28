@@ -51,3 +51,18 @@ SQL_NAMES_HEIGHT_PX = 215
 # Data model: a column is suggested as pointing to a key of another table when at least this share of its distinct
 # values is found in that key (the rest are orphans, like #N/A from XLOOKUP)
 RELATIONSHIP_MIN_MATCH = 0.8
+
+# Statistics
+STATS_ALPHA = 0.05              # p-values below this count as significant; intervals are 1 - this (95%)
+STATS_MAX_CATEGORIES = 20       # a text column with more distinct values is not used as groups
+STATS_RATING_MAX_VALUES = 11    # whole numbers with at most this many distinct values (0-10) are treated as a rating
+STATS_MIN_GROUP = 3             # smaller groups are shown but not tested
+STATS_SHAPIRO_MAX_ROWS = 5000   # the Shapiro-Wilk p-value is not accurate above this
+STATS_EXACT_ROWS = 8            # Spearman's p-value is counted exactly up to this many rows (8! orders)
+STATS_EXACT_SPLITS = 20_000     # the same for the Mann-Whitney test: up to this many ways to split the rows
+STATS_SMALL_GROUP = 5           # below this the Kruskal-Wallis p-value is called approximate
+STATS_MAX_R_GAP = 0.2           # Pearson and Spearman further apart than this are pointed out
+STATS_QQ_POINTS = 300
+STATS_MAX_BINS = 60             # bars in a histogram
+STATS_MAX_POINTS = 2000         # points drawn in a scatter chart
+STATS_MATRIX_COLUMNS = 12       # columns preselected for the correlation matrix

@@ -69,32 +69,6 @@ def numeric_columns(df: pd.DataFrame) -> list[str]:
     return [c for c in df.columns if is_numeric_dtype(df[c]) and not is_bool_dtype(df[c])]
 
 
-def numeric_stats(df: pd.DataFrame) -> pd.DataFrame:
-    cols = numeric_columns(df)
-    if not cols:
-        return pd.DataFrame()
-    return df[cols].describe().T.round(3)
-
-
-def outlier_summary(df: pd.DataFrame, k: float = IQR_MULTIPLIER) -> pd.DataFrame:
-    """IQR-rule outliers per numeric column. These are *candidates* to review,
-    not errors: a large order is an outlier but may be perfectly valid."""
-    rows = []
-    for col in numeric_columns(df):
-        s = df[col].dropna()
-        if len(s) < 4:
-            continue
-        q1, q3 = s.quantile(0.25), s.quantile(0.75)
-        iqr = q3 - q1
-        lower, upper = q1 - k * iqr, q3 + k * iqr
-        count = int(((s < lower) | (s > upper)).sum())
-        rows.append({
-            "column": col, "q1": q1, "q3": q3, "lower_fence": lower, "upper_fence": upper,
-            "outliers": count, "outlier_pct": round(100 * count / len(s), 2),
-        })
-    return pd.DataFrame(rows)
-
-
 # ---- text consistency ----
 def normalize_text(text: str) -> str:
     """Grouping key for text: trim, collapse inner spaces, ignore case AND accents.

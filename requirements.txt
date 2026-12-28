@@ -5,6 +5,7 @@ pandas==3.1.1
 numpy==2.5.4
 duckdb==2.0.0
 openpyxl==3.1.5      # .xlsx / .xlsm reading
+scipy==1.18.1        # statistical tests
 sqlglot==30.32.0     # SQL parsing and validation
 python-dotenv==1.2.4
 anthropic==2.14.0    # optional at runtime: the AI box is disabled without an API key

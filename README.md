@@ -1,18 +1,19 @@
 # AI-Assisted BI Workbench
 
-**A Streamlit + DuckDB app that takes a raw CSV or Excel file through profiling, cleaning, SQL analysis and data modeling to a Power BI-ready package, with an optional Claude API assistant that drafts SQL for review.**
+**A Streamlit + DuckDB app that takes a raw CSV or Excel file through profiling, cleaning, statistics, SQL analysis and data modeling to a Power BI-ready package, with an optional Claude API assistant that drafts SQL for review.**
 
 Portfolio project by **Mert Tavacı**, Statistics graduate (Mimar Sinan Fine Arts University) working towards Data / BI Analyst roles. [LinkedIn](https://www.linkedin.com/in/mert-tavaci)
 
 | Area | What this project shows |
 |---|---|
 | Data quality | Profiling, validity rules, Turkish-aware text consistency and typo checks; every fix is approved by the user and logged |
+| Statistics | Confidence intervals, group comparisons, correlation and chi-squared tests with effect sizes, checked against textbook formulas in the tests |
 | SQL | Read-only SQL Workbench over DuckDB; every query is validated with SQLGlot before it runs |
 | Data modeling | Key candidate detection, confirmed relationships between tables and a star schema suggestion (fact and dimension tables, `model.md` in the Power BI package) |
 | Power BI | DAX measure suggestions, a Power Query (M) script and a ready-to-import export package |
 | Engineering | Logic in `modules/` with no UI code, thin Streamlit `ui/`, pytest suite, CI with ruff |
 
-**Status:** data preparation, SQL Workbench, AI-assisted SQL, DAX generation and a Power BI export package
+**Status:** data preparation, statistics, SQL Workbench, AI-assisted SQL, DAX generation and a Power BI export package
 are implemented, and so is data modeling: key candidates, relationship detection, confirming relationships and
 a star schema suggestion.
 
@@ -38,7 +39,7 @@ All pictures show the built-in demo data (**Load demo data** on the Overview pag
 - Upload CSV and Excel files up to 50 MB (Turkish encodings, `;` delimiters and decimal commas such as `1.234,50` handled; one table per Excel sheet)
 - Blank rows inside the data are kept (and reported) so row numbers match the file, counting the header
   as row 1; blank lines before the header or at the end are ignored
-- Profiling: types, missing values, duplicates, IQR outliers, descriptive statistics
+- Profiling: types, missing values, duplicates
 - Warnings for values pandas would otherwise change silently (text-stored numbers, `N/A` read as blank)
 - An Excel column that mixes numbers, dates and text is kept as text, with a warning naming the rows to check
 - Validity rules (for example "satisfaction must be 1 to 5") with violations highlighted by Excel row number
@@ -52,6 +53,19 @@ All pictures show the built-in demo data (**Load demo data** on the Overview pag
 - Repeated rows: one click gives every group the same choice; single groups can still be changed before applying
 - A value that Text check has already corrected is marked in Rules, and dropping its row asks for a confirmation
 - Every change is written to a transformation log and can be replayed from the original
+
+**Statistics**
+- All columns: mean with its 95% confidence interval, median, standard deviation, quartiles, skewness, kurtosis and
+  IQR outliers for numbers; category counts. IDs and dates are left out, and the page says so
+- One column: histogram, box plot, normal Q-Q plot and Shapiro-Wilk, or a frequency table for ratings and categories
+- Two columns: the test follows from the data. Number by category: Welch's t-test or ANOVA next to Mann-Whitney or
+  Kruskal-Wallis, with corrected pairwise comparisons. Two numbers: Pearson, Spearman and a scatter chart. Two
+  categories: chi-squared with Cramér's V, or Fisher's exact test when a 2x2 table is too small for it
+- Every result has a plain sentence, an effect size and a note when the test is not reliable. Ratings such as 1-5
+  are judged by the rank test
+- Correlation matrix with p-values corrected for the number of pairs (Benjamini-Hochberg)
+- Works on the cleaned copy or the original; values that break a rule can be left out, and repeated rows or one
+  group spelled in two ways are pointed out because they distort the results
 
 **Data Model**
 - Key candidates per table: columns with no blanks and no repeats; an ID-like name (`customer_id`, `Müşteri No`,
@@ -106,7 +120,7 @@ All pictures show the built-in demo data (**Load demo data** on the Overview pag
     config.py         settings
     modules/          data_ingestion, data_profiling, data_cleaning, validation,
                       database_manager (all DuckDB access), sql_validator, sql_engine,
-                      ai_assistant, dax_generator, powerbi_export
+                      ai_assistant, statistics, dax_generator, powerbi_export
     ui/               Streamlit pages
     tests/            pytest suite
 
@@ -133,6 +147,8 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 - Tested with a fake client, so the suite runs without a key, network or cost.
 
 ## Known limitations
+- Statistics: the tests assume that rows are independent cases. There are no paired tests, regression with several
+  columns or analysis over time, and a text column with more than 20 different values is not used as groups.
 - Typo suggestions compare spellings letter by letter: they miss synonyms (Online vs Internet), very short
   values, long free text and typos at the very end of a word (they look like a suffix) unless the allowed list
   knows the word. Two real names that look alike can still be suggested, so each one needs a person's check.
