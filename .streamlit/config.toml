@@ -1,3 +1,14 @@
 [server]
 # Keep equal to MAX_UPLOAD_MB in config.py (Streamlit reads this file, not config.py).
 maxUploadSize = 50
+
+[client]
+# Hides "Deploy" and other developer menus.
+toolbarMode = "minimal"
+
+# Blue instead of Streamlit's red, so a selected item does not look like an error.
+[theme.light]
+primaryColor = "#2563eb"
+
+[theme.dark]
+primaryColor = "#3b82f6"

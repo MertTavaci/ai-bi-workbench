@@ -41,6 +41,10 @@ TYPO_MAX_LENGTH = 40      # columns whose values are longer on average are free 
 # and no table on the page shows more than PREVIEW_MAX_ROWS rows (the browser would slow down on every click)
 RULES_EDITOR_MAX_ROWS = 500
 PREVIEW_MAX_ROWS = 1000
+# Text check: spellings listed per group before "and N more"
+SPELLINGS_IN_LABEL = 6
+# SQL Workbench: height of the list of tables and columns (about five rows, so the editor stays on screen)
+SQL_NAMES_HEIGHT_PX = 215
 
 # Data model: a column is suggested as pointing to a key of another table when at least this share of its distinct
 # values is found in that key (the rest are orphans, like #N/A from XLOOKUP)

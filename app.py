@@ -12,6 +12,7 @@ CSS = """
   [data-testid="stMetric"] {background: rgba(128,128,128,.08); border: 1px solid rgba(128,128,128,.2);
                             padding: .8rem 1rem; border-radius: 8px;}
   h1, h2, h3 {letter-spacing: -0.01em;}
+  textarea[aria-label="SQL"] {font-family: monospace;}
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)

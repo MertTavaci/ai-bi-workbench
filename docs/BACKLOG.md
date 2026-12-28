@@ -21,8 +21,9 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
+| BL-040 | P1 | Ready | R | Karışık tipli Excel kolonu yüklenemiyor | Aynı kolonda sayı + metin ya da tarih + sayı olunca DuckDB hata veriyor (BL-039 review'ünde bulundu). Dosya artık sayfayı bozmuyor ama yüklenmiyor. Kabul: kolon metin olarak yüklenir ve uyarı çıkar; testler: tam sayılar + `2.5` + `yok`; tarih + `5` + tarih. |
 | BL-027 | P2 | Idea | U | Gerçek API ile AI doğrulaması | Gerçek anahtarla bir soru, prompt gösterimi ve en az bir hata mesajı (ör. geçersiz anahtar). API, Claude Pro'dan ayrı faturalanır. |
-| BL-028 | P3 | Idea | U | Repo public kontrolü | Örnek Excel dosyası repodan çıkarıldı; testler uydurma anket verisi kullanıyor. API anahtarı/token bulunmadı. Commit e-postasını GitHub noreply adresine geçirmeyi değerlendir. README ekran görüntüleri eklendi (2026-12-28). Kalan: GitHub About ve topics. |
+| BL-028 | P3 | Idea | U | Repo public kontrolü | Örnek Excel dosyası repodan çıkarıldı; testler uydurma anket verisi kullanıyor. API anahtarı/token bulunmadı. Commit e-postasını GitHub noreply adresine geçirmeyi değerlendir. README ekran görüntüleri eklendi (2026-12-28). GitHub About ve topics eklendi (2026-12-28). |
 
 ## Fikir havuzu (Idea)
 
@@ -79,3 +80,4 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-037 | 2026-12-28 | DAX: bağlı tablolarda ölçü adları model genelinde tekil (`Total Rows (sales)`), sayısal ID kolonunun ortalaması yok, ID sayımında boşlar sayılmaz (DISTINCTCOUNTNOBLANK). |
 | BL-026 | 2026-12-28 | Power BI Desktop'ta doğrulandı: demo modelin 21 ölçüsü, 3 ilişkisi ve üç Power Query betiği; uydurma ankette 14 ölçü (NPS, top-box, Evet %, TRUE %). Hepsi SQL ile aynı. Power BI'ın harf büyüklüğünü ve sondaki boşluğu ayırt etmediği görüldü. Elle yapıştırma ve ilişkilerin kendiliğinden kurulması denenmedi. |
 | BL-038 | 2026-12-28 | TRUE/FALSE pay ölçüsü Power BI'da hata veriyordu (`COUNT` bu tipi kabul etmiyor); `COUNTA` oldu. BL-026 sırasında bulundu. |
+| BL-039 | 2026-12-28 | UI gözden geçirme: 8 sekme 6'ya indi (temizlik sekmeleri önde), sekme başına sorun sayısı kartları, seçilen tablo sayfalar arasında hatırlanır, yükleme sonrası yeni tablo seçilir ve aynı dosya iki kez yüklenemez, Approve sonrası sekme zıplamaz, Overview'da adımlar + demo düğmesi, indirme düğmesi üstte, mavi tema. |

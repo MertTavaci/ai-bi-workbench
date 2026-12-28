@@ -185,12 +185,14 @@ def typo_suggestions(df: pd.DataFrame, rules: dict | None = None) -> list[dict]:
     return out
 
 
-def find_text_variants(df: pd.DataFrame) -> pd.DataFrame:
+def find_text_variants(df: pd.DataFrame, groups: list[dict] | None = None) -> pd.DataFrame:
     """variant_groups as a table for display. SQL's GROUP BY sees separate categories;
-    Power BI merges case and trailing-space differences but not accents (I / İ)."""
+    Power BI merges case and trailing-space differences but not accents (I / İ).
+    Pass the groups if they are already known: finding them is slow on big tables."""
     rows = [{"column": g["column"],
              "variants (value: count)": ", ".join(f"{v!r}: {n}" for v, n in g["variants"]),  # repr shows spaces
-             "rows_to_fix": sum(n for _, n in g["variants"][1:])} for g in variant_groups(df)]
+             "rows_to_fix": sum(n for _, n in g["variants"][1:])}
+            for g in (variant_groups(df) if groups is None else groups)]
     return pd.DataFrame(rows, columns=["column", "variants (value: count)", "rows_to_fix"])
 
 

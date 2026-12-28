@@ -1,3 +1,5 @@
+import re
+
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -17,6 +19,7 @@ from modules.validation import (
     validate,
 )
 from modules.validation import RULES as EXAMPLE_RULES
+from ui.common import pick_table, plural
 
 
 @st.dialog("Move to bin?")
@@ -48,23 +51,34 @@ def _confirm_purge(db: DatabaseManager, tables: list[str]) -> None:
         st.rerun()
 
 
+def _load_files(db: DatabaseManager, key: str) -> None:
+    """Button callback: load the files, select the last new table and empty the uploader, so that a second click
+    cannot load the same file again."""
+    messages = []
+    for f in st.session_state.get(key) or []:
+        try:
+            for t in ingest_file(f.name, f.getvalue()):
+                name = db.load_dataframe(t.df, t.table_name, t.source_file, t.sheet_name)
+                messages.append(("success", f"Loaded **{name}** ({plural(len(t.df), 'row')}, {plural(t.df.shape[1], 'column')})"))
+                messages += [("warning", w) for w in t.warnings]    # values pandas changed while reading the file
+                messages += [("caption", f"ℹ️ {note}") for note in t.notes]
+                st.session_state["explorer_table"] = name
+        except IngestionError as exc:
+            messages.append(("error", str(exc)))
+        except Exception as exc:       # one bad file must not hide the messages of the others
+            messages.append(("error", f"{f.name}: this file, or one of its sheets, could not be loaded. {exc}"))
+    st.session_state["upload_messages"] = messages
+    st.session_state["upload_round"] = st.session_state.get("upload_round", 0) + 1
+
+
 def _upload_section(db: DatabaseManager) -> None:
+    key = f"upload_{st.session_state.get('upload_round', 0)}"         # a new key gives an empty uploader
     files = st.file_uploader("Upload CSV or Excel files", type=["csv", "xlsx", "xlsm"],
-                             accept_multiple_files=True)
-    # Streamlit re-runs this script on every click and the uploader keeps its files,
-    # so loading must be an explicit button press or we would re-insert every rerun.
-    if files and st.button("Load into database"):
-        for f in files:
-            try:
-                for t in ingest_file(f.name, f.getvalue()):
-                    name = db.load_dataframe(t.df, t.table_name, t.source_file, t.sheet_name)
-                    st.success(f"Loaded **{name}** ({len(t.df):,} rows, {t.df.shape[1]} columns)")
-                    for w in t.warnings:  # values pandas changed silently while reading the file
-                        st.warning(w)
-                    for note in t.notes:
-                        st.caption(f"ℹ️ {note}")
-            except IngestionError as exc:
-                st.error(str(exc))
+                             accept_multiple_files=True, key=key)
+    if files:
+        st.button("Load into database", type="primary", on_click=_load_files, args=(db, key))
+    for kind, text in st.session_state.pop("upload_messages", []):
+        getattr(st, kind)(text)
 
 
 def _inspect_section(db: DatabaseManager) -> None:
@@ -73,57 +87,63 @@ def _inspect_section(db: DatabaseManager) -> None:
         st.info("Upload a file to start exploring.")
         return
     pick, one, many = st.columns([6, 1.2, 1.5], vertical_alignment="bottom")
-    table = pick.selectbox("Table", datasets["table_name"])
+    table = pick_table(pick, list(datasets["table_name"]), "explorer_table")
     if one.button("🗑 Bin", help="Move this table to the bin (restorable)", width="stretch"):
         _confirm_bin(db, [table])
     if many.button("🗑 Bin all", help="Move every table to the bin (restorable)", width="stretch"):
         _confirm_bin(db, list(datasets["table_name"]))
+    # Two fixed places: if these appeared and disappeared, the tabs would move and jump back to the first one.
+    message, version = st.container(), st.container()
     flash = st.session_state.pop("flash", None)
     if flash:
-        st.success(flash)
+        message.success(flash)
+        st.toast(flash)                 # the button may be far down the page, where the box above is not visible
     view = "Original"
     if db.has_cleaned(table):
-        view = st.radio("Version", ["Original", "Cleaned"], horizontal=True, key=f"view_{table}")
+        view = version.radio("Version", ["Original", "Cleaned"], horizontal=True, key=f"view_{table}")
     df = db.get_cleaned(table) if view == "Cleaned" else db.get_table(table)
 
     s = prof.table_summary(df)
-    cols = st.columns(5)
-    cols[0].metric("Rows", f"{s['rows']:,}")
-    cols[1].metric("Columns", s["columns"])
-    cols[2].metric("Missing cells", f"{s['missing_cells']:,}", f"{s['missing_pct']}%", delta_color="off")
-    cols[3].metric("Duplicate rows", f"{s['duplicate_rows']:,}")
-    cols[4].metric("Memory", f"{s['memory_mb']} MB")
-
     # Only rules whose column exists in this table apply; nothing is changed or deleted by checking.
     rules = db.get_rules(table)
     applicable = {c: r for c, r in rules.items() if c in df.columns}
     report = validate(df, applicable) if applicable else pd.DataFrame()
 
-    t_prev, t_cols, t_missing, t_dups, t_out, t_stats, t_rules, t_text = st.tabs(
-        ["Preview", "Columns", "Missing values", "Duplicates", "Outliers", "Statistics", "Rules check",
-         "Text check"])
+    groups = clean.find_variant_groups(df)
+    typos = prof.typo_suggestions(df, rules)
+    trims = clean.find_trim_only(df, groups)
+    # A typo can also have an extra space or two spellings: count it once.
+    in_typos = {(t["column"], v) for t in typos for v in t["spellings"]}
+    findings = (len(typos) + sum((c, old) not in in_typos for c, old, _, _ in trims)
+                + sum(any((g["column"], v) not in in_typos for v, _ in g["variants"]) for g in groups))
+
+    st.caption(f"{plural(s['rows'], 'row')}, {plural(s['columns'], 'column')}. Problems found in "
+               f"{'the cleaned copy' if view == 'Cleaned' else 'the original'}, one card per tab below:")
+    cards = st.columns(4)
+    cards[0].metric("Text check", f"{findings:,}",
+                    help="Spelling groups, possible typos and values with extra spaces.")
+    cards[1].metric("Duplicates", f"{s['duplicate_rows']:,}", help="Rows that repeat an earlier row.")
+    cards[2].metric("Missing", f"{s['missing_cells']:,}", help=f"Blank cells: {s['missing_pct']}% of all cells.")
+    cards[3].metric("Rules", f"{len(report):,}" if applicable else "–",
+                    help="Values that break a rule you saved. A dash means that no rules are saved yet.")
+
+    t_prev, t_text, t_dups, t_missing, t_rules, t_cols = st.tabs(
+        ["Preview", "Text check", "Duplicates", "Missing", "Rules", "Columns"])
 
     with t_prev:
         _preview(df, view, report, table)
-        st.caption("Stored types in the database:")
-        st.dataframe(db.get_schema(table), width="stretch", hide_index=True)
-    profile = prof.profile_columns(df)              # used by two tabs: compute once per run
-    with t_cols:
-        st.dataframe(profile, width="stretch", hide_index=True)
-    with t_missing:
-        p = profile[profile["missing"] > 0].sort_values("missing", ascending=False)
-        if p.empty:
-            st.success("No missing values.")
+    with t_text:
+        if not (groups or typos or trims):
+            st.success("No spelling variants, possible typos or extra spaces found in text columns.")
+        elif view == "Original":
+            _text_fix_section(db, table, df, groups, typos, trims, rules)
         else:
-            st.bar_chart(p.set_index("column")["missing_pct"])
-            st.dataframe(p[["column", "missing", "missing_pct"]], width="stretch", hide_index=True)
-            st.divider()
-            _missing_section(db, table, view, df)
+            _text_left_section(df, groups, typos)
     with t_dups:
         if s["duplicate_rows"] == 0:
             st.success("No fully duplicated rows.")
         else:
-            st.warning(f"{s['duplicate_rows']:,} rows repeat an earlier row. Nothing is deleted "
+            st.warning(f"{plural(s['duplicate_rows'], 'row')} repeat an earlier row. Nothing is deleted "
                        "unless you choose it below and press Apply.")
             dups = prof.find_duplicate_rows(df)
             if len(dups) > config.PREVIEW_MAX_ROWS:
@@ -133,48 +153,39 @@ def _inspect_section(db: DatabaseManager) -> None:
                 dups.index = dups.index + 2
                 dups.index.name = "excel_row"
             st.dataframe(dups, width="stretch")
-            st.divider()
             _duplicates_section(db, table, view, df)
-    with t_out:
-        out = prof.outlier_summary(df)
-        if out.empty:
-            st.info("No numeric columns with enough data.")
+    with t_missing:
+        if s["missing_cells"] == 0:
+            st.success("No missing values.")
         else:
-            st.caption("IQR rule (1.5 x IQR). Outliers are candidates to review, not necessarily errors.")
-            st.dataframe(out, width="stretch", hide_index=True)
-    with t_stats:
-        stats = prof.numeric_stats(df)
-        st.dataframe(stats, width="stretch") if not stats.empty else st.info("No numeric columns.")
+            _missing_section(db, table, view, df)
     with t_rules:
         _rules_editor(db, table, df)
         if not applicable:
             st.info("No rules saved for this table yet. Add some above to check its values.")
         elif report.empty:
-            st.success(f"All values follow the {len(applicable)} rule(s) saved for this table.")
+            st.success(f"All values follow the {plural(len(applicable), 'rule')} saved for this table.")
         else:
-            st.warning(f"{len(report)} rule violation(s). Row numbers match Excel (header = row 1). "
-                       "Blank cells are not checked here; see Missing values.")
+            st.warning(f"{plural(len(report), 'rule violation')}. Row numbers match Excel (header = row 1). "
+                       "Blank cells are not checked here; see Missing.")
             _rules_section(db, table, view, report, applicable)
-    with t_text:
-        variants, spaces = prof.find_text_variants(df), prof.find_extra_spaces(df)
-        typos = prof.typo_suggestions(df, db.get_rules(table))
-        if variants.empty and spaces.empty and not typos:
-            st.success("No spelling variants, possible typos or extra spaces found in text columns.")
-        if not variants.empty:
-            st.warning("These values differ only by case, spaces or accents, so SQL's GROUP BY counts them "
-                       "as different categories. Power BI ignores case and trailing spaces, but still splits "
-                       "'ISTANBUL' and 'İstanbul'. Quotes show the exact text, including spaces.")
-            st.dataframe(variants, width="stretch", hide_index=True)
-        if typos:
-            st.warning("Possible typos: rare spellings that look very similar to another value. They are only "
-                       "suggestions; two real names can also look alike, so check each one.")
-            st.dataframe(pd.DataFrame(typos), width="stretch", hide_index=True)
-        if not spaces.empty:
-            st.warning("Values with leading, trailing or doubled spaces. Nothing is changed here.")
-            st.dataframe(spaces, width="stretch", hide_index=True)
-        st.divider()
-        _text_fix_section(db, table, view)
+    with t_cols:
+        _columns_section(db, table, df)
     _log_section(db, table)
+
+
+def _columns_section(db: DatabaseManager, table: str, df: pd.DataFrame) -> None:
+    st.dataframe(prof.profile_columns(df), width="stretch", hide_index=True)
+    stats, out = prof.numeric_stats(df), prof.outlier_summary(df)
+    if not stats.empty:
+        st.markdown("**Statistics of the number columns**")
+        st.dataframe(stats, width="stretch")
+    if not out.empty:
+        st.markdown("**Outliers**")
+        st.caption("IQR rule (1.5 x IQR). Outliers are candidates to review, not necessarily errors.")
+        st.dataframe(out, width="stretch", hide_index=True)
+    with st.expander("Stored types in the database"):
+        st.dataframe(db.get_schema(table), width="stretch", hide_index=True)
 
 
 def _quoted(df):
@@ -208,7 +219,7 @@ def _rules_editor(db: DatabaseManager, table: str, df: pd.DataFrame) -> None:
                 "min": st.column_config.NumberColumn("min"),
                 "max": st.column_config.NumberColumn("max"),
                 "allowed values": st.column_config.TextColumn("allowed values (comma-separated)")})
-        if st.button("Save rules", key=f"save_rules_{table}"):
+        if st.button("Save rules", type="primary", key=f"save_rules_{table}"):
             new_rules, errors = rules_from_rows(edited.to_dict("records"), list(df.columns),
                                                 [c for c in df.columns if pd.api.types.is_bool_dtype(df[c])])
             if errors:
@@ -218,6 +229,11 @@ def _rules_editor(db: DatabaseManager, table: str, df: pd.DataFrame) -> None:
                 db.save_rules(table, new_rules)
                 st.session_state["flash"] = f"Saved {len(new_rules)} rule(s) for this table."
                 st.rerun()
+
+
+def _plain(text: str) -> str:
+    """Data shown inside markdown: characters such as * or $ must not be read as formatting."""
+    return re.sub(r"([\\`*_{}\[\]()#+.!|~$<>:-])", r"\\\1", text)
 
 
 KEEP_ALL = "Keep all copies (flagged)"
@@ -247,7 +263,7 @@ def _duplicates_section(db: DatabaseManager, table: str, view: str, df: pd.DataF
         pd.DataFrame(rows), hide_index=True, width="stretch", key=f"dups_editor_{table}_{all_at_once}",
         disabled=["groups", "copies"] if all_at_once else ["excel_rows", "copies", "example"],
         column_config={"action": st.column_config.SelectboxColumn("action", options=list(DUP_LABELS), required=True)})
-    if st.button("Apply decisions", key=f"apply_dups_{table}"):
+    if st.button("Apply decisions", type="primary", key=f"apply_dups_{table}"):
         ops = []
         choices = edited.to_dict("records")
         for g, r in zip(groups, choices * len(groups) if all_at_once else choices):
@@ -400,7 +416,7 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
         disabled=disabled,
         column_config={"action": st.column_config.SelectboxColumn("action", options=list(RULE_LABELS), required=True),
                        "new_value": st.column_config.TextColumn("new value (only for 'Replace')")})
-    if st.button("Apply decisions", key=f"apply_rules_{table}"):
+    if st.button("Apply decisions", type="primary", key=f"apply_rules_{table}"):
         if per_column:
             flagged = {c: [int(v) for v in part["excel_row"]] for c, part in report.groupby("column", sort=False)}
             decisions = [{**r, "rows": flagged[r["column"]], "label": r["column"]} for r in edited.to_dict("records")]
@@ -446,10 +462,14 @@ def _rule_ops(decisions: list[dict], types, rules: dict) -> tuple[list[dict], li
 
 
 def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFrame) -> None:
+    counts = df.isna().sum()
+    blanks = {c: int(n) for c, n in counts[counts > 0].sort_values(ascending=False, kind="stable").items()}
+    cols = list(blanks)                                              # most blanks first
     if view == "Cleaned":
-        st.info("Switch Version to Original to change decisions about blanks.")
+        st.info("These blanks are left in the cleaned copy. Switch Version to Original to change decisions about them.")
+        st.dataframe(pd.DataFrame({"column": cols, "blank_cells": list(blanks.values())}), width="stretch",
+                     hide_index=True)
         return
-    cols = [c for c in df.columns if df[c].isna().any()]
     st.markdown("**Decide what to do with blanks.**")
     st.caption("Click a cell in the **action** column to open its dropdown and choose.")
     st.caption("For a few random gaps, leaving them blank is the safest default: averages and counts simply "
@@ -459,15 +479,16 @@ def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFram
     rows = []
     for c in cols:
         cur = next((o for o in existing if o["column"] == c), None)
-        rows.append({"column": c, "blank_cells": int(df[c].isna().sum()),
+        rows.append({"column": c, "blank_cells": blanks[c],
+                     "blank_pct": round(100 * blanks[c] / len(df), 2),
                      "action": label_of.get(cur["op"], KEEP_BLANK) if cur else KEEP_BLANK,
                      "fill_value": (cur.get("value") or "") if cur else ""})
     edited = st.data_editor(
         pd.DataFrame(rows), hide_index=True, width="stretch", key=f"missing_editor_{table}",
-        disabled=["column", "blank_cells"],
+        disabled=["column", "blank_cells", "blank_pct"],
         column_config={"action": st.column_config.SelectboxColumn("action", options=list(MISSING_LABELS), required=True),
                        "fill_value": st.column_config.TextColumn("value (only for 'Fill')")})
-    if st.button("Apply decisions", key=f"apply_missing_{table}"):
+    if st.button("Apply decisions", type="primary", key=f"apply_missing_{table}"):
         ops, errors = [], []
         for r in edited.to_dict("records"):
             code = MISSING_LABELS[r["action"]]
@@ -499,61 +520,83 @@ def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFram
             st.rerun()
 
 
-def _text_fix_section(db: DatabaseManager, table: str, view: str) -> None:
-    """Review-and-approve fixes for the findings above. Always works from the ORIGINAL table
-    and writes a separate cleaned copy, so the raw data is never changed."""
-    if view == "Cleaned":
-        st.info("You are viewing the cleaned copy. Switch Version to Original to review or redo the cleaning.")
-    else:
-        raw_df = db.get_table(table)
-        groups = clean.find_variant_groups(raw_df)
-        trims = clean.find_trim_only(raw_df, groups)
-        rules = db.get_rules(table)
-        typos = prof.typo_suggestions(raw_df, rules)
-        if groups or trims or typos:
-            st.subheader("Fix these")
-            st.caption("Choose which spelling to keep for each group. Your original table is never changed: "
-                       "approving creates a separate cleaned copy and a log of every change.")
-            fixes = []
-            kept = {}                    # (column, normalized value) -> the spelling chosen above
-            for i, g in enumerate(groups):
-                counts = dict(g["variants"])
-                options = list(counts)
-                # If the table has an 'allowed values' rule for this column, the correct spelling is known:
-                # preselect it instead of guessing that the most frequent spelling is the right one.
-                allowed = rules.get(g["column"], {}).get("values", [])
-                preferred = [v for v in options if v in allowed]
-                keep = st.selectbox(
-                    f"**{g['column']}**: which spelling should be kept?", options,
-                    index=options.index(preferred[0]) if preferred else 0, key=f"keep_{table}_{i}",
-                    format_func=lambda v, c=counts, a=allowed: f"{v!r}  ({c[v]} rows)"
-                                                               + ("  ✔ in your allowed list" if v in a else ""))
-                fixes += [{"column": g["column"], "old": v, "new": keep} for v in counts if v != keep]
-                kept[(g["column"], prof.normalize_text(keep))] = keep
-            if typos:
-                st.markdown("**Possible typos** (nothing is changed unless you tick it)")
-            for i, t in enumerate(typos):
-                if st.checkbox(f"**{t['column']}**: change {t['value']!r} ({t['rows']} rows) to {t['suggestion']!r} "
-                               f"({t['suggestion_rows']} rows, {t['why']})", value=False, key=f"typo_{table}_{i}"):
-                    # every spelling of the typo ('Yazılm', 'yazılm ') goes to the target, written the way it was
-                    # chosen in the spelling groups above; added after them, so they cannot undo it
-                    new = kept.get((t["column"], prof.normalize_text(t["suggestion"])), t["suggestion"])
-                    fixes += [{"column": t["column"], "old": v, "new": new} for v in t["spellings"]]
-            if trims:
-                if st.checkbox(f"Also trim extra spaces in {len(trims)} other value(s) with no clean twin",
-                               value=True, key=f"trim_{table}"):
-                    fixes += [{"column": c, "old": o, "new": n} for c, o, n, _ in trims]
-            cleaned, plan = clean.apply_fixes(raw_df, fixes)
-            st.markdown("**Planned changes**")
-            if plan.empty:
-                st.info("No changes planned.")
-            else:
-                st.dataframe(_quoted(plan), width="stretch", hide_index=True)
-                st.caption(f"{int(plan['rows_affected'].sum())} cell(s) will change in the cleaned copy.")
-                if st.button("✅ Approve and create cleaned table"):
-                    _rebuild(db, table, {"replace_text"}, [{"op": "replace_text", **f} for f in fixes])
-                    st.session_state["flash"] = "Cleaned table created. Switch Version to Cleaned to see it."
-                    st.rerun()
+def _text_left_section(df: pd.DataFrame, groups: list[dict], typos: list[dict]) -> None:
+    """What is left in the cleaned copy; decisions are made on the original."""
+    st.info("These are left in the cleaned copy. Switch Version to Original to review or redo the cleaning.")
+    variants, spaces = prof.find_text_variants(df, groups), prof.find_extra_spaces(df)
+    if not variants.empty:
+        st.markdown("**Same text, different spelling** (case, spaces or accents)")
+        st.dataframe(variants, width="stretch", hide_index=True)
+    if typos:
+        st.markdown("**Possible typos**")
+        st.dataframe(pd.DataFrame(typos)[["column", "value", "rows", "suggestion", "suggestion_rows", "why"]],
+                     width="stretch", hide_index=True)
+    if not spaces.empty:
+        st.markdown("**Extra spaces**")
+        st.dataframe(spaces, width="stretch", hide_index=True)
+
+
+def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, groups: list[dict], typos: list[dict],
+                      trims: list[tuple], rules: dict) -> None:
+    """Review and approve fixes. Always works from the ORIGINAL table and writes a separate cleaned copy, so the
+    raw data is never changed."""
+    st.caption("Nothing changes until you approve at the bottom. Your original table is never changed: approving "
+               "creates a separate cleaned copy and a log of every change. Quotes show the exact text, including "
+               "spaces.")
+    fixes = []
+    kept = {}                    # (column, normalized value) -> the spelling chosen above
+    if groups:
+        st.markdown("**Same text, different spelling: which one should be kept?**")
+        st.caption("These values differ only by case, spaces or accents, so SQL's GROUP BY counts them as different "
+                   "categories. Power BI ignores case and trailing spaces, but still splits 'ISTANBUL' and "
+                   "'İstanbul'.")
+    for i, g in enumerate(groups):
+        counts = dict(g["variants"])
+        options = list(counts)
+        # If the table has an 'allowed values' rule for this column, the correct spelling is known:
+        # preselect it instead of guessing that the most frequent spelling is the right one.
+        allowed = rules.get(g["column"], {}).get("values", [])
+        preferred = [v for v in options if v in allowed]
+        found = ", ".join(f"{v!r} ({n:,})" for v, n in list(counts.items())[:config.SPELLINGS_IN_LABEL])
+        if len(counts) > config.SPELLINGS_IN_LABEL:
+            found += f" and {len(counts) - config.SPELLINGS_IN_LABEL} more"
+        left, right = st.columns(2, vertical_alignment="center")
+        left.markdown(f"**{_plain(g['column'])}**: {_plain(found)}")
+        keep = right.selectbox(
+            f"{g['column']}, group {i + 1}: which spelling should be kept?", options, label_visibility="collapsed",
+            index=options.index(preferred[0]) if preferred else 0, key=f"keep_{table}_{i}",
+            format_func=lambda v, c=counts, a=allowed: f"Keep {v!r}  ({plural(c[v], 'row')})"
+                                                       + ("  ✔ in your allowed list" if v in a else ""))
+        fixes += [{"column": g["column"], "old": v, "new": keep} for v in counts if v != keep]
+        kept[(g["column"], prof.normalize_text(keep))] = keep
+    if typos:
+        st.markdown("**Possible typos: tick the ones to fix**")
+        st.caption("Rare spellings that look very similar to another value. They are only suggestions: two real names "
+                   "can also look alike, so check each one.")
+    for i, t in enumerate(typos):
+        if st.checkbox(f"**{_plain(t['column'])}**: change {_plain(repr(t['value']))} ({plural(t['rows'], 'row')}) to "
+                       f"{_plain(repr(t['suggestion']))} "
+                       f"({plural(t['suggestion_rows'], 'row')}, {t['why']})", value=False, key=f"typo_{table}_{i}"):
+            # every spelling of the typo ('Yazılm', 'yazılm ') goes to the target, written the way it was
+            # chosen in the spelling groups above; added after them, so they cannot undo it
+            new = kept.get((t["column"], prof.normalize_text(t["suggestion"])), t["suggestion"])
+            fixes += [{"column": t["column"], "old": v, "new": new} for v in t["spellings"]]
+    if trims:
+        st.markdown("**Extra spaces**")
+        if st.checkbox(f"Trim extra spaces in {plural(len(trims), 'other value')} with no clean twin",
+                       value=True, key=f"trim_{table}"):
+            fixes += [{"column": c, "old": o, "new": n} for c, o, n, _ in trims]
+    _, plan = clean.apply_fixes(raw_df, fixes)
+    st.markdown("**Planned changes**")
+    if plan.empty:
+        st.info("No changes planned.")
+        return
+    st.dataframe(_quoted(plan), width="stretch", hide_index=True)
+    st.caption(f"{plural(int(plan['rows_affected'].sum()), 'cell')} will change in the cleaned copy.")
+    if st.button("✅ Approve and create cleaned table", type="primary"):
+        _rebuild(db, table, {"replace_text"}, [{"op": "replace_text", **f} for f in fixes])
+        st.session_state["flash"] = "Cleaned table created. Switch Version to Cleaned to see it."
+        st.rerun()
 
 
 def _bin_section(db: DatabaseManager) -> None:
@@ -583,7 +626,8 @@ def _bin_section(db: DatabaseManager) -> None:
 
 def render(db: DatabaseManager) -> None:
     st.title("Data Explorer")
-    _upload_section(db)
+    with st.container():             # one fixed place: see the comment about jumping tabs in _inspect_section
+        _upload_section(db)
     st.divider()
     _inspect_section(db)
     _bin_section(db)
