@@ -107,7 +107,7 @@ def _heatmap(cells: pd.DataFrame, x_title: str, y_title: str, color: dict, text_
 
 def _long(matrix: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame([{"row": str(r), "col": str(c), "value": matrix.loc[r, c]}
-                         for r in matrix.index for c in matrix.columns])
+                         for r in matrix.index for c in matrix.columns if pd.notna(matrix.loc[r, c])])
 
 
 def _result(r: dict) -> None:
@@ -263,12 +263,13 @@ def _correlations(df: pd.DataFrame, table: str, numbers: list[str]) -> None:
         st.info("Choose at least two columns.")
         return
     matrix, pairs = stat.correlation_pairs(df, columns, method.lower())
+    if pairs.empty:
+        st.info("No correlation can be calculated: at least 4 rows with both values, and columns that vary, are needed.")
+        return
     c = _colors()
     _heatmap(_long(matrix), None, None, {"scale": {"domain": [-1, 0, 1], "range": [c["low"], c["mid"], c["high"]]}},
              ".2f", "abs(datum.value) > 0.6")
     st.caption("+1: they rise together. -1: one rises while the other falls. 0: no link of this kind.")
-    if pairs.empty:
-        return
     st.markdown("**Every pair, strongest first**")
     _table(pairs)
     st.caption("With many pairs, some look significant by chance alone. 'corrected p' allows for that "

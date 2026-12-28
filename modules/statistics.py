@@ -5,8 +5,10 @@ calculated its p-value is NaN and a note says why.
 """
 from __future__ import annotations
 
+import itertools
 import math
 import warnings
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
@@ -48,6 +50,8 @@ def split_columns(df: pd.DataFrame, rules: dict | None = None) -> tuple[list[str
             left_out[c] = "all blank"
         elif name_ends_like_id(c) and c not in ranged:
             left_out[c] = "looks like an ID"
+        elif c in numeric and _numbers(s).empty:
+            left_out[c] = "no usable numbers"
         elif c in numeric:
             numbers.append(c)
         elif not is_bool_dtype(s) and (is_datetime64_any_dtype(s) or is_iso_date_column(s)):
@@ -118,7 +122,7 @@ def frequencies(s: pd.Series) -> pd.DataFrame:
         counts = s.astype("object").where(s.notna()).dropna().map(str).value_counts()
     else:
         counts = _numbers(s).value_counts().sort_index()
-        counts.index = [f"{v:g}" for v in counts.index]
+        counts.index = [f"{v:.15g}" for v in counts.index]
     share = 100 * counts / counts.sum()
     return pd.DataFrame({"value": counts.index, "count": counts.to_numpy(), "percent": share.to_numpy(),
                          "cumulative %": share.cumsum().to_numpy()})
@@ -182,6 +186,20 @@ def _disagree(a: float, b: float) -> bool:
 
 
 # ---------- number by category ----------
+def _rank_test(a: np.ndarray, b: np.ndarray):
+    """Mann-Whitney U. The normal approximation gives p-values that are too small for tiny groups with ties, and
+    scipy's exact method takes minutes when a tiny group meets a big one."""
+    splits = math.comb(len(a) + len(b), len(a)) if len(a) + len(b) <= 30 else math.inf
+    if splits <= config.STATS_EXACT_SPLITS:
+        return stats.mannwhitneyu(a, b, method=stats.PermutationMethod(n_resamples=config.STATS_EXACT_SPLITS))
+    return stats.mannwhitneyu(a, b, method="asymptotic")
+
+
+def _welch(a: np.ndarray, b: np.ndarray):
+    """Welch's t-test, or None when neither group varies: the test would divide by zero (or by rounding noise)."""
+    return None if np.ptp(a) == 0 and np.ptp(b) == 0 else stats.ttest_ind(a, b, equal_var=False)
+
+
 def compare_groups(df: pd.DataFrame, number: str, category: str) -> dict:
     """Welch tests for the means (equal variances are not assumed) and rank tests next to them.
     {'groups', 'tests', 'pairs' (3+ groups), 'headline', 'notes'}"""
@@ -209,17 +227,16 @@ def compare_groups(df: pd.DataFrame, number: str, category: str) -> dict:
         warnings.simplefilter("ignore")
         if len(samples) == 2:
             a, b = samples
-            welch = stats.ttest_ind(a, b, equal_var=False)
-            ci = welch.confidence_interval(1 - config.STATS_ALPHA)
-            rank = stats.mannwhitneyu(a, b)
+            welch, rank = _welch(a, b), _rank_test(a, b)
             pooled = (((len(a) - 1) * a.var(ddof=1) + (len(b) - 1) * b.var(ddof=1)) / (n - 2)) ** 0.5
-            effect = (a.mean() - b.mean()) / pooled * (1 - 3 / (4 * n - 9)) if pooled > 0 else NAN
+            effect = (a.mean() - b.mean()) / pooled * (1 - 3 / (4 * n - 9)) if welch else NAN
             rank_effect = 2 * rank.statistic / (len(a) * len(b)) - 1
-            rows = [("Welch's t-test", "means", welch.statistic, welch.pvalue, "Hedges' g", effect, G_STEPS),
+            rows = [("Welch's t-test", "means", welch.statistic if welch else NAN, welch.pvalue if welch else NAN, "Hedges' g", effect, G_STEPS),
                     ("Mann-Whitney U", "ranks", rank.statistic, rank.pvalue, "rank-biserial r", rank_effect, R_STEPS)]
+            ci = welch.confidence_interval(1 - config.STATS_ALPHA) if welch else None
             difference = (f" {names[0]} minus {names[1]}: {short(a.mean() - b.mean())} "
                           f"({100 * (1 - config.STATS_ALPHA):.0f}% confidence interval {short(ci.low)} to {short(ci.high)})."
-                          if np.isfinite(ci.low) else "")
+                          if ci else "")
         else:
             welch = stats.f_oneway(*samples, equal_var=False)
             rank = stats.kruskal(*samples)
@@ -236,6 +253,8 @@ def compare_groups(df: pd.DataFrame, number: str, category: str) -> dict:
          "size": "" if np.isnan(v) else size_word(v, steps)} for t, what, stat, p, e, v, steps in rows])
     if flat:
         notes.append(f"No variation inside: {', '.join(flat)}. The test of the means may not be possible.")
+    if len(samples) > 2 and min(map(len, samples)) < config.STATS_SMALL_GROUP:
+        notes.append(f"Some groups have fewer than {config.STATS_SMALL_GROUP} values, so the p-values are approximate.")
     p_mean, p_rank = float(rows[0][3]), float(rows[1][3])
     if _disagree(p_mean, p_rank):
         notes.append("The two tests disagree: one is below the limit and the other is not. Look at the groups and "
@@ -255,7 +274,7 @@ def _pairs(names: list[str], samples: list[np.ndarray]) -> pd.DataFrame:
     """Welch's t-test for every pair of groups, p-values corrected for the number of pairs (Holm).
     Not Games-Howell: scipy needs about 0.6 s per pair for it, minutes with 20 groups."""
     rows = [{"group A": names[i], "group B": names[j], "A minus B": samples[i].mean() - samples[j].mean(),
-             "corrected p": stats.ttest_ind(samples[i], samples[j], equal_var=False).pvalue}
+             "corrected p": getattr(_welch(samples[i], samples[j]), "pvalue", NAN)}
             for i in range(len(names)) for j in range(i + 1, len(names))]
     pairs = pd.DataFrame(rows).sort_values("corrected p", kind="stable", ignore_index=True)
     known = int(pairs["corrected p"].notna().sum())              # NaN (no variation) sorts last and is not a test
@@ -264,6 +283,25 @@ def _pairs(names: list[str], samples: list[np.ndarray]) -> pd.DataFrame:
 
 
 # ---------- number by number ----------
+@lru_cache(maxsize=config.STATS_EXACT_ROWS)
+def _orders(n: int) -> np.ndarray:
+    return np.array(list(itertools.permutations(range(n))))
+
+
+def _spearman_p(x: pd.Series, y: pd.Series, rho: float) -> float:
+    """Exact for a few rows: the share of all orders of y that give a rho at least this strong. The usual
+    approximation says p < 0.001 for 4 rows in perfect order, where 2 of the 24 orders do as well (0.083)."""
+    n = len(x)
+    if n > config.STATS_EXACT_ROWS:
+        return _r_p(rho, n)
+    a, b = stats.zscore(stats.rankdata(x)), stats.zscore(stats.rankdata(y))
+    return float((np.abs(b[_orders(n)] @ a / n) >= abs(rho) - 1e-9).mean())
+
+
+def _r_p(r: float, n: int) -> float:
+    return float(2 * stats.t.sf(abs(r) * ((n - 2) / max(1 - r * r, 1e-300)) ** 0.5, n - 2))
+
+
 def correlate(df: pd.DataFrame, a: str, b: str) -> dict:
     x, y = _numbers(df[a]), _numbers(df[b])
     both = x.index.intersection(y.index)
@@ -273,10 +311,11 @@ def correlate(df: pd.DataFrame, a: str, b: str) -> dict:
     if len(x) < 4 or x.nunique() < 2 or y.nunique() < 2:
         result["headline"] = "Not possible: at least 4 rows with both values are needed, and both columns must vary."
         return result
-    pearson, spearman = stats.pearsonr(x, y), stats.spearmanr(x, y)
+    pearson, rho = stats.pearsonr(x, y), float(stats.spearmanr(x, y).statistic)
+    rho_p = _spearman_p(x, y, rho)
     ci = pearson.confidence_interval(1 - config.STATS_ALPHA)
-    rho = float(spearman.statistic)
-    with np.errstate(divide="ignore"):                          # Fisher z interval, Bonett-Wright standard error
+    rho_low = rho_high = NAN
+    if abs(rho) < 1 - 1e-12:                                    # Fisher z interval, Bonett-Wright standard error
         half = stats.norm.ppf(1 - config.STATS_ALPHA / 2) * ((1 + rho ** 2 / 2) / (len(x) - 3)) ** 0.5
         rho_low, rho_high = np.tanh(np.arctanh(rho) - half), np.tanh(np.arctanh(rho) + half)
     line = stats.linregress(x, y)
@@ -285,17 +324,17 @@ def correlate(df: pd.DataFrame, a: str, b: str) -> dict:
         {"measure": "Pearson r", "looks for": "a straight line", "value": pearson.statistic, "ci_low": ci.low,
          "ci_high": ci.high, "p-value": pearson.pvalue},
         {"measure": "Spearman rho", "looks for": "any steady rise or fall", "value": rho, "ci_low": rho_low,
-         "ci_high": rho_high, "p-value": spearman.pvalue}])
+         "ci_high": rho_high, "p-value": rho_p}])
     points = pd.DataFrame({"x": x, "y": y}).value_counts().rename("rows").reset_index()
     if len(points) > config.STATS_MAX_POINTS:
         points = points.sample(config.STATS_MAX_POINTS, random_state=0)
         result["sampled"] = True
     result["points"] = points
-    if _disagree(pearson.pvalue, spearman.pvalue) or abs(pearson.statistic - rho) > config.STATS_MAX_R_GAP:
+    if _disagree(pearson.pvalue, rho_p) or abs(pearson.statistic - rho) > config.STATS_MAX_R_GAP:
         result["notes"].append("Pearson and Spearman are far apart: often an outlier or a curved relationship. "
                                "Look at the chart.")
     ranks = is_rating(df[a]) or is_rating(df[b])
-    name, r, p = (("Spearman rho", rho, spearman.pvalue) if ranks
+    name, r, p = (("Spearman rho", rho, rho_p) if ranks
                   else ("Pearson r", pearson.statistic, pearson.pvalue))
     if p < config.STATS_ALPHA:
         result["headline"] = (f"When {a} goes up, {b} tends to go {'up' if r > 0 else 'down'}. The link is "
@@ -316,8 +355,9 @@ def correlation_pairs(df: pd.DataFrame, columns: list[str], method: str) -> tupl
             r, n = matrix.loc[a, b], int((x[a].notna() & x[b].notna()).sum())
             if np.isnan(r):
                 continue
-            t = abs(r) * ((n - 2) / max(1 - r * r, 1e-300)) ** 0.5
-            rows.append({"column A": a, "column B": b, "value": r, "n": n, "p-value": 2 * stats.t.sf(t, n - 2)})
+            both = x[[a, b]].dropna()
+            p = _spearman_p(both[a], both[b], r) if method == "spearman" else _r_p(r, n)
+            rows.append({"column A": a, "column B": b, "value": r, "n": n, "p-value": p})
     pairs = pd.DataFrame(rows, columns=["column A", "column B", "value", "n", "p-value"])
     if len(pairs):
         pairs["corrected p"] = stats.false_discovery_control(pairs["p-value"])         # Benjamini-Hochberg

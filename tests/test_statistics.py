@@ -188,3 +188,43 @@ def test_one_wrong_value_makes_pearson_and_spearman_differ_and_it_is_said():
     assert any("far apart" in n for n in r["notes"])
     rho, low, high = r["tests"].iloc[1][["value", "ci_low", "ci_high"]]
     assert low < rho < high <= 1
+
+
+# ---------- small samples and odd data (review of BL-043) ----------
+def _two(a, b):
+    return st.compare_groups(pd.DataFrame({"v": a + b, "g": ["A"] * len(a) + ["B"] * len(b)}), "v", "g")
+
+
+def test_rank_test_of_tiny_groups_is_exact_even_with_ties():
+    # 3 against 3: the most extreme of the 20 splits, two-sided, is 2/20. It can never be "significant".
+    for a, b in (([1.5] * 3, [2.5] * 3), ([1., 1, 2], [5., 5, 6]), ([1., 2, 3], [4., 5, 6])):
+        assert _two(a, b)["tests"]["p-value"][1] == pytest.approx(0.1)
+
+
+def test_two_groups_without_variation_have_no_test_of_the_means():
+    for low, high in ((1.5, 2.5), (.1, .7)):
+        r = _two([low] * 3, [high] * 3)
+        assert r["tests"].loc[0, ["p-value", "value"]].isna().all()
+        assert "No clear difference" in r["headline"] and "Mann-Whitney" in r["headline"]
+    three = pd.DataFrame({"v": [.1] * 4 + [.7] * 4 + [1., 2, 3, 4], "g": list("AAAABBBBCCCC")})
+    pairs = st.compare_groups(three, "v", "g")["pairs"].set_index(["group A", "group B"])["corrected p"]
+    assert math.isnan(pairs["A", "B"]) and pairs.notna().sum() == 2
+
+
+def test_a_small_group_against_a_big_one_is_fast():
+    import time
+    start = time.perf_counter()
+    _two(list(np.linspace(0, 1, 8)), list(np.random.default_rng(0).normal(size=50_000)))
+    assert time.perf_counter() - start < 5                     # the exact method needs 26 s
+
+
+@pytest.mark.parametrize("n, p", [(4, 2 / 24), (5, 2 / 120), (6, 2 / 720)])
+def test_spearman_of_a_few_rows_is_exact(n, p):
+    df = pd.DataFrame({"a": range(n), "b": [v ** 2 for v in range(n)]})
+    assert st.correlate(df, "a", "b")["tests"]["p-value"][1] == pytest.approx(p)
+    assert st.correlation_pairs(df, ["a", "b"], "spearman")[1]["p-value"][0] == pytest.approx(p)
+
+
+def test_long_numbers_keep_their_own_label_and_infinite_columns_are_left_out():
+    assert st.frequencies(pd.Series([1234567, 1234568, 1234567]))["value"].tolist() == ["1234567", "1234568"]
+    assert "x" in st.split_columns(pd.DataFrame({"x": [np.inf, -np.inf]}))[2]

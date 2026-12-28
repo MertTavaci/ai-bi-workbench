@@ -401,8 +401,9 @@ def _rules_section(db: DatabaseManager, table: str, view: str, report: pd.DataFr
     existing = _existing_ops(db, table)
     current = {(o["row"], o["column"]): o for o in existing if o["op"] in clean.RULE_ACTIONS}
     corrected = text_corrections(db.get_table(table), report, existing, rules)
-    if corrected:
-        st.info(f"{plural(len(corrected), 'value')} below {'is' if len(corrected) == 1 else 'are'} already corrected "
+    done = len(corrected.keys() - current.keys())            # a saved drop or blank here undoes the correction
+    if done:
+        st.info(f"{plural(done, 'value')} below {'is' if done == 1 else 'are'} already corrected "
                 "in the cleaned copy by your Text check fixes. Leave those on 'Keep flagged': nothing more to do.")
     per_column = len(report) > config.RULES_EDITOR_MAX_ROWS
     rows = []
@@ -652,13 +653,13 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
         applicable = {c: r for c, r in rules.items() if c in raw_df.columns}
         corrected = text_corrections(raw_df, validate(raw_df, applicable), text_ops, applicable) if applicable else {}
         dropped = sorted({o["row"] for o in _existing_ops(db, table)
-                          if o["op"] == "rule_drop" and (o["row"], o["column"]) in corrected})
+                          if o["op"] in ("rule_drop", "rule_blank") and (o["row"], o["column"]) in corrected})
         if dropped:
             st.session_state["flash_warning"] = (
-                f"Still dropped by your decisions in the Rules tab, although now corrected here: "
+                f"Still dropped or set blank by your decisions in the Rules tab, although now corrected here: "
                 f"row {', '.join(map(str, dropped[:config.ROWS_IN_MESSAGE]))}"
                 f"{' and more' if len(dropped) > config.ROWS_IN_MESSAGE else ''}. "
-                "To keep them, set them to 'Keep flagged' in Rules and press Apply.")
+                "To keep the corrected values, set them to 'Keep flagged' in Rules and press Apply.")
         st.session_state["flash"] = "Cleaned table created. Switch Version to Cleaned to see it."
         st.rerun()
 
