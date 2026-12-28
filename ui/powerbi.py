@@ -85,7 +85,7 @@ def render(db: DatabaseManager) -> None:
     measures = dax_generator.generate_measures(df, table, rules, others)
     chosen = st.multiselect("Include in the package", [m.name for m in measures], default=[m.name for m in measures])
     for m in measures:
-        with st.expander(("📅 " if m.kind == "table" else "") + m.name):
+        with st.expander((":material/calendar_month: " if m.kind == "table" else "") + m.name):
             st.code(f"{m.name} =\n    {m.dax}", language="sql")
             st.markdown(m.explanation)
             st.caption("Requires: " + ", ".join(m.requires))

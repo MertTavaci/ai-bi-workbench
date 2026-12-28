@@ -24,6 +24,10 @@ All pictures show the built-in demo data (**Load demo data** on the Overview pag
 **Text check:** spelling variants are found, and nothing changes until you choose which one to keep.
 ![Text check on the Data Explorer page listing four spellings of İstanbul](docs/images/text-check.png)
 
+**Statistics:** the test follows from the data, the result is a plain sentence, and a doubtful one gets a warning. Here one
+extreme order makes the link look stronger than it is.
+![Statistics page: Pearson and Spearman disagree, and the scatter chart shows the single outlier behind it](docs/images/statistics.png)
+
 **Data model:** confirmed relationships, orphan rows and the suggested star schema.
 ![Data Model page with two confirmed relationships and the fact and dimension tables](docs/images/data-model.png)
 
