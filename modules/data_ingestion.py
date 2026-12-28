@@ -6,7 +6,9 @@ Deliberately knows nothing about Streamlit or DuckDB: it takes
 from __future__ import annotations
 
 import csv
+import datetime as dt
 import io
+import numbers
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -284,6 +286,59 @@ def excel_nullable_types(df: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def _cell_kind(v) -> str:
+    if isinstance(v, (bool, np.bool_)):
+        return "TRUE/FALSE"
+    if isinstance(v, numbers.Number):
+        return "number"
+    if isinstance(v, dt.date):                            # datetime and Timestamp are dates too
+        return "date"
+    if isinstance(v, dt.time):
+        return "time"
+    if isinstance(v, dt.timedelta):
+        return "duration"
+    return "text"
+
+
+def _cell_text(v) -> str:
+    """The cell as text, close to what Excel shows: 2 (not 2.0), TRUE, 2026-01-01 (no 00:00:00)."""
+    if isinstance(v, (bool, np.bool_)):
+        return str(v).upper()
+    if isinstance(v, dt.timedelta):                       # 30:00:00, not "1 day, 6:00:00"
+        seconds = round(v.total_seconds())
+        sign, seconds = "-" if seconds < 0 else "", abs(seconds)
+        return f"{sign}{seconds // 3600}:{seconds % 3600 // 60:02}:{seconds % 60:02}"
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    if isinstance(v, dt.datetime) and v.time() == dt.time():
+        return v.date().isoformat()
+    return str(v)
+
+
+def mixed_columns(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    """An Excel column can hold numbers, dates and text at the same time; a database column cannot. DuckDB guesses
+    the type from a sample, so it refuses the file when an odd cell is outside it. Keep such a column as text and
+    name the odd cells. Returns (df, warnings)."""
+    warnings = []
+    for col in df.columns:
+        if df[col].dtype != object:
+            continue
+        kinds = df[col].map(_cell_kind, na_action="ignore")
+        counts = kinds.value_counts()
+        if len(counts) < 2:
+            continue
+        odd = np.flatnonzero((kinds.notna() & (kinds != counts.index[0])).to_numpy())
+        rows = ", ".join(str(p + 2) for p in odd[:5]) + (", ..." if len(odd) > 5 else "")
+        df[col] = pd.Series([pd.NA if pd.isna(v) else _cell_text(v) for v in df[col]], index=df.index, dtype="object")
+        examples = ", ".join(repr(v) if v.strip() else "a cell with only spaces"
+                             for v in pd.unique(df[col].iloc[odd])[:3])
+        found = ", ".join(f"{n:,} {k}" + ("s" if n > 1 and k in ("number", "date", "time", "duration") else "") for k, n in counts.items())
+        warnings.append(f"Column '{col}': kept as text because its cells are of different kinds ({found}). Look at "
+                        f"row {rows}: {examples}. If this should be a number or date column, fix those cells in the "
+                        "file and upload it again.")
+    return df, warnings
+
+
 def blank_rows(df: pd.DataFrame, raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     """Drop completely blank rows at the END (they are not data) and keep blank rows in between, so that row
     numbers still match the file (header = row 1). Returns (df, raw, warnings) with a warning for the kept ones."""
@@ -338,6 +393,9 @@ def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:
             df = excel_nullable_types(df, raw)
         df, huge_warnings = huge_whole_number_columns(df, raw)
         warnings += huge_warnings
+        if check_converted:
+            df, mixed_warnings = mixed_columns(df)
+            warnings += mixed_warnings
         if ext == ".csv":
             df, comma_notes, comma_warnings = decimal_comma_columns(df)
             df, dot_notes, dot_warnings = thousands_dot_columns(df, raw, turkish=bool(comma_notes))
