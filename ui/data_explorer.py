@@ -161,8 +161,9 @@ def _inspect_section(db: DatabaseManager) -> None:
         if variants.empty and spaces.empty and not typos:
             st.success("No spelling variants, possible typos or extra spaces found in text columns.")
         if not variants.empty:
-            st.warning("These values differ only by case, spaces or accents, so GROUP BY and Power BI would treat "
-                       "them as different categories. Quotes show the exact text, including spaces.")
+            st.warning("These values differ only by case, spaces or accents, so SQL's GROUP BY counts them "
+                       "as different categories. Power BI ignores case and trailing spaces, but still splits "
+                       "'ISTANBUL' and 'İstanbul'. Quotes show the exact text, including spaces.")
             st.dataframe(variants, width="stretch", hide_index=True)
         if typos:
             st.warning("Possible typos: rare spellings that look very similar to another value. They are only "

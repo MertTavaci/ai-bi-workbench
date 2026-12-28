@@ -186,7 +186,8 @@ def typo_suggestions(df: pd.DataFrame, rules: dict | None = None) -> list[dict]:
 
 
 def find_text_variants(df: pd.DataFrame) -> pd.DataFrame:
-    """variant_groups as a table for display. These values look like separate categories to GROUP BY and Power BI."""
+    """variant_groups as a table for display. SQL's GROUP BY sees separate categories;
+    Power BI merges case and trailing-space differences but not accents (I / İ)."""
     rows = [{"column": g["column"],
              "variants (value: count)": ", ".join(f"{v!r}: {n}" for v, n in g["variants"]),  # repr shows spaces
              "rows_to_fix": sum(n for _, n in g["variants"][1:])} for g in variant_groups(df)]
