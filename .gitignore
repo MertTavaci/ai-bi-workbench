@@ -10,3 +10,8 @@ exports/*
 # Mentor learning notes are personal (docs/learning/README.md stays tracked)
 docs/learning/*
 !docs/learning/README.md
+
+# Data files stay on this computer: never commit workbooks or CSVs from the project folder
+/*.xlsx
+/*.xls
+/*.csv

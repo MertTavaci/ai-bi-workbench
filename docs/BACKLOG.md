@@ -23,7 +23,7 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 |---|---|---|---|---|---|
 | BL-026 | P2 | Idea | U | Power BI doğrulamasının kalanı | Sohbet döneminde kısmi doğrulama yapıldı (eski kodla, çalışan anketi): paket import edildi, Total Rows = 150 ve bir ortalama = 4.4899 SQL ile aynı, yenileme sonrası düzeltmeler göründü. Doğrulanmayan: NPS, top-box, Evet %, Date tablosu ilişkisi, MoM. Güncel kodla tekrar edilince README'deki "not verified" ifadesi güncellenir. |
 | BL-027 | P2 | Idea | U | Gerçek API ile AI doğrulaması | Gerçek anahtarla bir soru, prompt gösterimi ve en az bir hata mesajı (ör. geçersiz anahtar). API, Claude Pro'dan ayrı faturalanır. |
-| BL-028 | P3 | Idea | U | Repo public olmadan önce kontrol | `test.xlsx` 2026-12-15'te bakıldı: isim/iletişim yok, katılımcılar R### kodlu; verinin gerçek olup olmadığını kullanıcı teyit etsin. Commit e-postasını GitHub noreply adresine geçirmeyi değerlendir (geçmiş değişmez). README'ye ekran görüntüsü, GitHub About ve topics. README'de "All rights reserved" ve Known limitations zaten var. 2026-12-28: git geçmişinde API anahtarı/token bulunmadı. **`test.xlsx` engel:** dosya özelliklerinde üçüncü taraf bir kurumun adı (uygulamalı çalışma) ve kullanıcının tam adı var; yayınlama izni yoksa dosya demo veriyle değiştirilmeli ve git geçmişinden de çıkarılmalı. |
+| BL-028 | P3 | Idea | U | Repo public kontrolü | Örnek Excel dosyası repodan çıkarıldı; testler uydurma anket verisi kullanıyor. API anahtarı/token bulunmadı. Commit e-postasını GitHub noreply adresine geçirmeyi değerlendir. README'ye ekran görüntüsü, GitHub About ve topics. |
 
 ## Fikir havuzu (Idea)
 

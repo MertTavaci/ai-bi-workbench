@@ -21,8 +21,9 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 
 def _page(page_name: str, with_data: bool) -> None:
     """Runs as a Streamlit script: one in-memory database per session, then one page."""
-    import pathlib
+    import io
 
+    import pandas as pd
     import streamlit as st
 
     from modules.data_ingestion import ingest_file
@@ -32,9 +33,19 @@ def _page(page_name: str, with_data: bool) -> None:
     if "db" not in st.session_state:
         db = DatabaseManager(":memory:")
         if with_data:
-            import config
-            data = (pathlib.Path(config.BASE_DIR) / "test.xlsx").read_bytes()
-            for t in ingest_file("test.xlsx", data):
+            n = 60                                       # made-up survey, written to a real Excel file in memory
+            survey = pd.DataFrame({
+                "Katılımcı No": [f"K{i:03d}" for i in range(n)],
+                "Tarih": pd.date_range("2026-03-01", periods=n).strftime("%Y-%m-%d"),
+                "Şehir": ["İzmir", "Ankara", "ankara ", "Bursa"] * 15,
+                "Memnuniyet (1-5)": [None if i % 20 == 0 else i % 5 + 1 for i in range(n)],
+                "Tavsiye (0-10)": [i % 11 for i in range(n)],
+                "Tekrar alım niyeti": ["Evet", "Hayır", "Evet"] * 20})
+            survey.loc[7, "Memnuniyet (1-5)"] = 9        # breaks the rule below
+            survey = pd.concat([survey, survey.head(2)], ignore_index=True)      # two repeated rows
+            buffer = io.BytesIO()
+            survey.to_excel(buffer, index=False)
+            for t in ingest_file("survey.xlsx", buffer.getvalue()):
                 name = db.load_dataframe(t.df, t.table_name, t.source_file, t.sheet_name)
                 db.save_rules(name, {"Memnuniyet (1-5)": {"type": "range", "min": 1, "max": 5}})
         st.session_state["db"] = db
