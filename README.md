@@ -58,10 +58,11 @@ All pictures show the built-in demo data (**Load demo data** on the Overview pag
 **Statistics**
 - All columns: mean with its 95% confidence interval, median, standard deviation, quartiles, skewness, kurtosis and
   IQR outliers for numbers; category counts. IDs and dates are left out, and the page says so
-- One column: histogram, box plot, normal Q-Q plot and Shapiro-Wilk, or a frequency table for ratings and categories
+- One column: histogram, box plot, normal curve, Q-Q plot and Shapiro-Wilk, or a frequency table for ratings and categories
 - Two columns: the test follows from the data. Number by category: Welch's t-test or ANOVA next to Mann-Whitney or
   Kruskal-Wallis, with corrected pairwise comparisons. Two numbers: Pearson, Spearman and a scatter chart. Two
   categories: chi-squared with Cramér's V, or Fisher's exact test when a 2x2 table is too small for it
+- Every term in the tables has a question mark with a one-sentence explanation, and every chart says how to read it
 - Every result has a plain sentence, an effect size and a note when the test is not reliable. Ratings such as 1-5
   are judged by the rank test
 - Correlation matrix with p-values corrected for the number of pairs (Benjamini-Hochberg)

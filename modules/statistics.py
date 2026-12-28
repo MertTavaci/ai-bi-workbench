@@ -143,6 +143,25 @@ def histogram(s: pd.Series) -> pd.DataFrame:
     return pd.DataFrame({"from": edges[:-1], "to": edges[1:], "count": counts})
 
 
+def normal_curve(s: pd.Series, bins: pd.DataFrame) -> pd.DataFrame:
+    """Rows per bin if the column were normal, with the same mean and standard deviation."""
+    x = _numbers(s)
+    at = np.linspace(bins["from"].iloc[0], bins["to"].iloc[-1], 200)
+    width = bins["to"].iloc[0] - bins["from"].iloc[0]
+    return pd.DataFrame({"x": at, "expected": len(x) * width * stats.norm.pdf(at, x.mean(), x.std())})
+
+
+def shape_text(d: dict) -> str:
+    """The skewness of describe() as a sentence."""
+    if pd.isna(d["skewness"]):
+        return ""
+    if abs(d["skewness"]) < config.STATS_SKEW_LIMIT:
+        return "The values are spread about evenly on both sides of the average."
+    side, pull = ("high", "above") if d["skewness"] > 0 else ("low", "below")
+    return (f"Most values are close together, with a longer tail of {side} values. The tail pulls the mean {pull} the "
+            "typical value, so the median describes it better.")
+
+
 def normality(s: pd.Series) -> dict:
     """Shapiro-Wilk p-value (NaN outside its size limits) and the points of a normal Q-Q plot."""
     x = _numbers(s)
@@ -231,8 +250,8 @@ def compare_groups(df: pd.DataFrame, number: str, category: str) -> dict:
             pooled = (((len(a) - 1) * a.var(ddof=1) + (len(b) - 1) * b.var(ddof=1)) / (n - 2)) ** 0.5
             effect = (a.mean() - b.mean()) / pooled * (1 - 3 / (4 * n - 9)) if welch else NAN
             rank_effect = 2 * rank.statistic / (len(a) * len(b)) - 1
-            rows = [("Welch's t-test", "means", welch.statistic if welch else NAN, welch.pvalue if welch else NAN, "Hedges' g", effect, G_STEPS),
-                    ("Mann-Whitney U", "ranks", rank.statistic, rank.pvalue, "rank-biserial r", rank_effect, R_STEPS)]
+            rows = [("Welch's t-test", "Do the averages differ?", welch.statistic if welch else NAN, welch.pvalue if welch else NAN, "Hedges' g", effect, G_STEPS),
+                    ("Mann-Whitney U", "Does one group rank higher?", rank.statistic, rank.pvalue, "rank-biserial r", rank_effect, R_STEPS)]
             ci = welch.confidence_interval(1 - config.STATS_ALPHA) if welch else None
             difference = (f" {names[0]} minus {names[1]}: {short(a.mean() - b.mean())} "
                           f"({100 * (1 - config.STATS_ALPHA):.0f}% confidence interval {short(ci.low)} to {short(ci.high)})."
@@ -243,13 +262,13 @@ def compare_groups(df: pd.DataFrame, number: str, category: str) -> dict:
             between = sum(len(x) * (x.mean() - everything.mean()) ** 2 for x in samples)
             eta = between / ((everything - everything.mean()) ** 2).sum()
             # epsilon squared = H / (n - 1), the share of the rank variation between the groups
-            rows = [("Welch's ANOVA", "means", welch.statistic, welch.pvalue, "eta squared", eta, ETA_STEPS),
-                    ("Kruskal-Wallis", "ranks", rank.statistic, rank.pvalue, "epsilon squared",
+            rows = [("Welch's ANOVA", "Do the averages differ?", welch.statistic, welch.pvalue, "eta squared", eta, ETA_STEPS),
+                    ("Kruskal-Wallis", "Do some groups rank higher?", rank.statistic, rank.pvalue, "epsilon squared",
                      rank.statistic / (n - 1), ETA_STEPS)]
             difference = ""
             result["pairs"] = _pairs(names, samples)
     result["tests"] = pd.DataFrame([
-        {"test": t, "compares": what, "statistic": stat, "p-value": p, "effect size": e, "value": v,
+        {"test": t, "question": what, "statistic": stat, "p-value": p, "effect size": e, "value": v,
          "size": "" if np.isnan(v) else size_word(v, steps)} for t, what, stat, p, e, v, steps in rows])
     if flat:
         notes.append(f"No variation inside: {', '.join(flat)}. The test of the means may not be possible.")
@@ -321,9 +340,9 @@ def correlate(df: pd.DataFrame, a: str, b: str) -> dict:
     line = stats.linregress(x, y)
     result["line"] = {"slope": line.slope, "intercept": line.intercept, "r2": line.rvalue ** 2}
     result["tests"] = pd.DataFrame([
-        {"measure": "Pearson r", "looks for": "a straight line", "value": pearson.statistic, "ci_low": ci.low,
+        {"measure": "Pearson r", "question": "Do they follow a straight line?", "value": pearson.statistic, "ci_low": ci.low,
          "ci_high": ci.high, "p-value": pearson.pvalue},
-        {"measure": "Spearman rho", "looks for": "any steady rise or fall", "value": rho, "ci_low": rho_low,
+        {"measure": "Spearman rho", "question": "Do they rise or fall together?", "value": rho, "ci_low": rho_low,
          "ci_high": rho_high, "p-value": rho_p}])
     points = pd.DataFrame({"x": x, "y": y}).value_counts().rename("rows").reset_index()
     if len(points) > config.STATS_MAX_POINTS:
@@ -365,6 +384,14 @@ def correlation_pairs(df: pd.DataFrame, columns: list[str], method: str) -> tupl
     return matrix, pairs
 
 
+def strongest_text(pairs: pd.DataFrame) -> str:
+    top = pairs.iloc[0]
+    names, r = f"{top['column A']} and {top['column B']}", f"{top['value']:.2f}"
+    if top["corrected p"] < config.STATS_ALPHA:
+        return f"Strongest link: {names} ({r}, {size_word(top['value'], R_STEPS)})."
+    return f"No clear link between these columns: even the strongest pair, {names} ({r}), could be chance."
+
+
 # ---------- category by category ----------
 def cross_table(df: pd.DataFrame, a: str, b: str) -> dict:
     """Counts, row percentages, chi-squared with Cramer's V, and Fisher's exact test for a 2x2 table."""
@@ -379,7 +406,7 @@ def cross_table(df: pd.DataFrame, a: str, b: str) -> dict:
     k = min(counts.shape) - 1
     v = (chi.statistic / (counts.to_numpy().sum() * k)) ** 0.5
     word = size_word(v * k ** 0.5, R_STEPS)                      # Cohen's w = V * sqrt(k)
-    rows = [{"test": "Chi-squared", "statistic": chi.statistic, "df": chi.dof, "p-value": chi.pvalue,
+    rows = [{"test": "Chi-squared", "question": "Are the two columns related?", "statistic": chi.statistic, "df": chi.dof, "p-value": chi.pvalue,
              "effect size": "Cramér's V", "value": v, "size": word}]
     lead, p = "Chi-squared", chi.pvalue
     expected = chi.expected_freq
@@ -388,7 +415,7 @@ def cross_table(df: pd.DataFrame, a: str, b: str) -> dict:
                 "rows), so the chi-squared p-value is not reliable.")
         if counts.shape == (2, 2):
             p, lead = stats.fisher_exact(counts).pvalue, "Fisher's exact test"
-            rows.append({"test": lead, "p-value": p})
+            rows.append({"test": lead, "question": "The same, exact for small tables", "p-value": p})
             note += " Fisher's exact test is used instead."
         else:
             note += " Merging small categories would help."

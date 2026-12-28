@@ -560,3 +560,31 @@ def test_all_rule_violations_can_get_the_same_choice_but_corrected_values_are_ke
     cleaned = at.session_state["db"].get_cleaned("t")
     assert not at.exception and cleaned["no"].tolist() == [0, 1, 2, 5, 6, 7] and "Hayir" not in set(cleaned["Eğitim"])
     assert not any("All rows were set" in c.value for c in at.caption)               # saved: back to the normal view
+
+
+# ---------- statistics explained (BL-045) ----------
+@pytest.mark.parametrize("section, second", [("All columns", None), ("One column", None), ("Correlations", None),
+                                             ("Two columns", "Şehir"), ("Two columns", "Tavsiye (0-10)")])
+def test_every_term_in_a_statistics_table_is_explained(section, second):
+    import json
+    at = _stats_page(section)
+    if second:
+        next(s for s in at.selectbox if s.label == "Second column").set_value(second).run()
+    assert at.dataframe
+    for table in at.dataframe:
+        info = json.loads(table.proto.columns)
+        for c in table.value.columns:
+            assert info[c].get("help"), c
+
+
+def test_confidence_interval_is_not_rounded_to_one_decimal():
+    at = AppTest.from_function(_page, args=("statistics", False), default_timeout=60).run()
+    at.session_state["db"].load_dataframe(pd.DataFrame({"v": [2, 4, 4, 4, 5, 5, 7, 9]}), "t", "x")
+    at.run()
+    table = next(d.value for d in at.dataframe if "skewness" in d.value.columns)
+    assert table["95% CI"][0] == "3.213 to 6.787"                        # 5 -+ 2.3646 * 2.1381 / sqrt(8)
+
+
+def test_correlations_says_why_columns_are_not_in_the_list():
+    at = _stats_page("Correlations")
+    assert any("Şehir" in c.value and "looks like an ID" in c.value and "2 columns" in c.value for c in at.caption)
