@@ -4,10 +4,11 @@ import streamlit as st
 from modules import data_modeling as dm
 from modules.database_manager import DatabaseManager
 from ui.common import demo_button
+from ui.style import page_title
 
 
 def render(db: DatabaseManager) -> None:
-    st.title("Data Model")
+    page_title("Data Model")
     st.caption("Which column identifies each row of a table (its key), and which columns point from one table to "
                "a key of another (relationships). These are suggestions to check: confirm or reject each relationship; your data is not changed.")
     demo_button(db)

@@ -2,20 +2,9 @@
 import streamlit as st
 
 from modules.database_manager import DatabaseLocked, DatabaseManager
-from ui import data_explorer, data_model, help_page, overview, powerbi, sql_workbench, statistics
+from ui import data_explorer, data_model, help_page, overview, powerbi, sql_workbench, statistics, style
 
 st.set_page_config(page_title="BI Workbench", page_icon="📊", layout="wide")
-
-CSS = """
-<style>
-  .block-container {padding-top: 2rem; max-width: 1300px;}
-  [data-testid="stMetric"] {background: rgba(128,128,128,.08); border: 1px solid rgba(128,128,128,.2);
-                            padding: .8rem 1rem; border-radius: 8px;}
-  h1, h2, h3 {letter-spacing: -0.01em;}
-  textarea[aria-label="SQL"] {font-family: monospace;}
-</style>
-"""
-st.markdown(CSS, unsafe_allow_html=True)
 
 
 @st.cache_resource
@@ -39,7 +28,7 @@ try:
 except DatabaseLocked as exc:   # not cached, so reloading the page tries again
     st.error(str(exc))
     st.stop()
-st.sidebar.title("📊 BI Workbench")
-page = st.sidebar.radio("Navigate", list(PAGES), label_visibility="collapsed")
-st.sidebar.caption("Data prep, statistics, SQL, AI assist and Power BI export")
+st.sidebar.title("BI Workbench")
+page = st.sidebar.radio("Navigate", list(PAGES), format_func=style.menu_label, label_visibility="collapsed", width="stretch")
+style.apply(page)
 PAGES[page](db)

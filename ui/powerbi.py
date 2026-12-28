@@ -6,6 +6,7 @@ import streamlit as st
 from modules import data_modeling, dax_generator, powerbi_export
 from modules.database_manager import DatabaseManager
 from ui.common import pick_table
+from ui.style import page_title
 
 
 def _frame_key(df: pd.DataFrame) -> str:
@@ -54,7 +55,7 @@ def _model_doc(db: DatabaseManager) -> str | None:
 
 
 def render(db: DatabaseManager) -> None:
-    st.title("Power BI")
+    page_title("Power BI")
     datasets = db.list_datasets()
     if datasets.empty:
         st.info("No data yet. Load a file in **Data Explorer** first.")
@@ -100,7 +101,7 @@ def render(db: DatabaseManager) -> None:
     package = _package(df, table, rules, log, tuple(m.name for m in included), version.lower(), model_doc,
                        others)
     with download:
-        st.download_button("⬇ Download Power BI package (.zip)", data=package, file_name=f"{table}_powerbi.zip",
+        st.download_button("Download Power BI package (.zip)", icon=":material/download:", data=package, file_name=f"{table}_powerbi.zip",
                            mime="application/zip", type="primary")
         st.caption("Contains the CSV (and Parquet if pyarrow is installed), a Power Query script, the DAX file, a data "
                    "dictionary and, for the cleaned version, the cleaning log. It does not create a .pbix or .pbip "

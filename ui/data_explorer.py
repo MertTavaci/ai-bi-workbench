@@ -19,6 +19,7 @@ from modules.validation import (
 )
 from modules.validation import RULES as EXAMPLE_RULES
 from ui.common import pick_table, plain, plural
+from ui.style import page_title, problem_card
 
 
 @st.dialog("Move to bin?")
@@ -87,9 +88,9 @@ def _inspect_section(db: DatabaseManager) -> None:
         return
     pick, one, many = st.columns([6, 1.2, 1.5], vertical_alignment="bottom")
     table = pick_table(pick, list(datasets["table_name"]), "explorer_table")
-    if one.button("🗑 Bin", help="Move this table to the bin (restorable)", width="stretch"):
+    if one.button("Bin", icon=":material/delete:", help="Move this table to the bin (restorable)", width="stretch"):
         _confirm_bin(db, [table])
-    if many.button("🗑 Bin all", help="Move every table to the bin (restorable)", width="stretch"):
+    if many.button("Bin all", icon=":material/delete:", help="Move every table to the bin (restorable)", width="stretch"):
         _confirm_bin(db, list(datasets["table_name"]))
     # Two fixed places: if these appeared and disappeared, the tabs would move and jump back to the first one.
     message, version = st.container(), st.container()
@@ -122,12 +123,11 @@ def _inspect_section(db: DatabaseManager) -> None:
     st.caption(f"{plural(s['rows'], 'row')}, {plural(s['columns'], 'column')}. Problems found in "
                f"{'the cleaned copy' if view == 'Cleaned' else 'the original'}, one card per tab below:")
     cards = st.columns(4)
-    cards[0].metric("Text check", f"{findings:,}",
-                    help="Spelling groups, possible typos and values with extra spaces.")
-    cards[1].metric("Duplicates", f"{s['duplicate_rows']:,}", help="Rows that repeat an earlier row.")
-    cards[2].metric("Missing", f"{s['missing_cells']:,}", help=f"Blank cells: {s['missing_pct']}% of all cells.")
-    cards[3].metric("Rules", f"{len(report):,}" if applicable else "–",
-                    help="Values that break a rule you saved. A dash means that no rules are saved yet.")
+    problem_card(cards[0], "Text check", findings, "Spelling groups, possible typos and values with extra spaces.")
+    problem_card(cards[1], "Duplicates", s["duplicate_rows"], "Rows that repeat an earlier row.")
+    problem_card(cards[2], "Missing", s["missing_cells"], f"Blank cells: {s['missing_pct']}% of all cells.")
+    problem_card(cards[3], "Rules", len(report) if applicable else None,
+                 "Values that break a rule you saved. A dash means that no rules are saved yet.")
 
     t_prev, t_text, t_dups, t_missing, t_rules, t_cols = st.tabs(
         ["Preview", "Text check", "Duplicates", "Missing", "Rules", "Columns"])
@@ -679,7 +679,7 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
         return
     st.dataframe(_quoted(plan), width="stretch", hide_index=True)
     st.caption(f"{plural(int(plan['rows_affected'].sum()), 'cell')} will change in the cleaned copy.")
-    if st.button("✅ Approve and create cleaned table", type="primary"):
+    if st.button("Approve and create cleaned table", icon=":material/check:", type="primary"):
         text_ops = [{"op": "replace_text", **f} for f in fixes]
         _rebuild(db, table, {"replace_text"}, text_ops)
         applicable = {c: r for c, r in rules.items() if c in raw_df.columns}
@@ -701,7 +701,7 @@ def _bin_section(db: DatabaseManager) -> None:
     if binned.empty:
         return
     names = list(binned["table_name"])
-    with st.expander(f"🗑 Bin ({len(names)})"):
+    with st.expander(f"Bin ({len(names)})", icon=":material/delete:"):
         st.caption("Binned tables are hidden but still stored. Restore them, or delete them permanently.")
         for name in names:
             c1, c2, c3 = st.columns([4, 1.2, 1.8], vertical_alignment="center")
@@ -722,7 +722,7 @@ def _bin_section(db: DatabaseManager) -> None:
 
 
 def render(db: DatabaseManager) -> None:
-    st.title("Data Explorer")
+    page_title("Data Explorer")
     with st.container():             # one fixed place: see the comment about jumping tabs in _inspect_section
         _upload_section(db)
     st.divider()

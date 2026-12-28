@@ -8,10 +8,12 @@ from modules import statistics as stat
 from modules.database_manager import DatabaseManager
 from modules.validation import validate
 from ui.common import demo_button, pick_table, plain, plural
+from ui.style import is_dark, page_title
 
 ALL, ONE, TWO, MATRIX = "All columns", "One column", "Two columns", "Correlations"
 LEVEL = f"{100 * (1 - config.STATS_ALPHA):.0f}%"
 # One sentence per term, shown when the mouse is on a column header.
+HELP_MARK = "ˀ"         # a small raised question mark: the headers are drawn as one text, in one size
 TERMS = {
     "column": "The column of your table that this row describes.",
     "column A": "The first column of the pair.",
@@ -54,11 +56,12 @@ CORRELATION = "From -1 to +1: +1 means they rise together, -1 means one rises wh
 
 
 def _colors() -> dict:
-    """Colours for the current theme (and a question mark that is visible on it). The chart colours have a light and a dark step (validated palette of the dataviz guide)."""
-    dark = getattr(st.context.theme, "type", None) == "dark"
-    return ({"mark": "❔", "main": "#338ced", "bar": "#1b64be", "ink": "#efefef", "second": "#e76624", "low": "#eb6263", "mid": "#383838", "high": "#338ced", "empty": "#191919"}
-            if dark else
-            {"mark": "(?)", "main": "#257de0", "bar": "#257de0", "ink": "#191919", "second": "#f47230", "low": "#ec4647", "mid": "#efefef", "high": "#257de0", "empty": "#ffffff"})
+    """The chart colours have a light and a dark step (validated palette of the dataviz guide)."""
+    if is_dark():
+        return {"main": "#338ced", "bar": "#1b64be", "ink": "#e8edf7", "second": "#e76624", "low": "#eb6263",
+                "mid": "#2f3646", "high": "#338ced", "empty": "#0d1321"}
+    return {"main": "#257de0", "bar": "#257de0", "ink": "#172033", "second": "#f47230", "low": "#ec4647",
+            "mid": "#efefef", "high": "#257de0", "empty": "#fbfcfe"}
 
 
 def _table(df: pd.DataFrame, terms: dict | None = None) -> None:
@@ -69,9 +72,9 @@ def _table(df: pd.DataFrame, terms: dict | None = None) -> None:
                 for a, b in zip(out["ci_low"], out["ci_high"])]
         out.insert(out.columns.get_loc("ci_low"), f"{LEVEL} CI", both)
         out = out.drop(columns=["ci_low", "ci_high"])
-    config_of, mark = {}, _colors()["mark"]
+    config_of = {}
     for c in out.columns:
-        info = {"label": f"{c} {mark}", "help": {**TERMS, **(terms or {})}.get(c)}
+        info = {"label": f"{c} {HELP_MARK}", "help": {**TERMS, **(terms or {})}.get(c)}
         if c in ("p-value", "corrected p"):
             out[c] = out[c].map(lambda p: "" if pd.isna(p) else "< 0.001" if p < 0.001 else f"{p:.3f}")
         elif c in ("percent", "cumulative %", "its share %"):
@@ -166,7 +169,7 @@ def _heatmap(cells: pd.DataFrame, x_title: str, y_title: str, color: dict, text_
             {"mark": {"type": "text"}, "encoding": {
                 "text": {"field": "value", "type": "quantitative", "format": text_format},
                 "color": {"condition": {"test": strong, "value": "#ffffff"},
-                          "value": "#efefef" if _colors()["mid"] == "#383838" else "#191919"}}}]},
+                          "value": _colors()["ink"]}}}]},
         height=110 + 36 * len(order["y"]))
 
 
@@ -197,7 +200,6 @@ def _all_columns(df: pd.DataFrame, numbers: list[str], categories: list[str], le
     if numbers:
         st.subheader("Number columns")
         _table(stat.describe_table(df, numbers))
-        st.caption(f"Put the mouse on a header with {_colors()['mark']} to see what it means.")
     if categories:
         st.subheader("Category columns")
         _table(stat.category_table(df, categories))
@@ -275,7 +277,6 @@ def _normality(s: pd.Series, col: str, color: dict) -> None:
 
 
 def _two_columns(df: pd.DataFrame, table: str, numbers: list[str], categories: list[str], rules: dict) -> None:
-    st.caption("Pick any two columns. The right test is chosen from what they contain: numbers or categories.")
     options = numbers + categories
     if len(options) < 2:
         st.info("At least two columns that can be analysed are needed.")
@@ -314,7 +315,7 @@ def _two_columns(df: pd.DataFrame, table: str, numbers: list[str], categories: l
         _result(r)
         if r["counts"].empty:
             return
-        ramp = ["#383838", "#1757ac"] if _colors()["mid"] == "#383838" else ["#efefef", "#1757ac"]
+        ramp = [_colors()["mid"], "#1757ac"]
         st.markdown(f"**Of each {plain(a)}, what share has each {plain(b)}? (row %)**",
                     help="Read it row by row: each row adds up to 100%. If the rows look alike, the two columns are "
                          "probably not related; if the dark cells move from row to row, they are.")
@@ -378,7 +379,7 @@ def _correlations(df: pd.DataFrame, table: str, numbers: list[str], categories: 
 
 
 def render(db: DatabaseManager) -> None:
-    st.title("Statistics")
+    page_title("Statistics")
     datasets = db.list_datasets()
     if datasets.empty:
         st.info("Upload a file on the **Data Explorer** page, or load the demo data, to start.")

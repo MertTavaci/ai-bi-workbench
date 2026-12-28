@@ -2,10 +2,11 @@ import streamlit as st
 
 from modules.database_manager import DatabaseManager
 from ui.common import STEPS, demo_button
+from ui.style import page_title
 
 
 def render(db: DatabaseManager) -> None:
-    st.title("Overview")
+    page_title("Overview")
     datasets = db.list_datasets()
     if datasets.empty:
         st.markdown("From a raw file to a Power BI-ready package, step by step:")

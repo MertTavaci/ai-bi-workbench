@@ -6,9 +6,28 @@ maxUploadSize = 50
 # Hides "Deploy" and other developer menus.
 toolbarMode = "minimal"
 
-# Blue instead of Streamlit's red, so a selected item does not look like an error.
+# Blue instead of Streamlit's red, so a selected item does not look like an error. Colours per page: ui/style.py.
+# Bahnschrift is part of Windows (DIN Alternate on a Mac): nothing is downloaded.
+[theme]
+headingFont = "Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif"
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+baseRadius = "10px"
+
 [theme.light]
 primaryColor = "#2563eb"
+backgroundColor = "#fbfcfe"
+secondaryBackgroundColor = "#eaeff8"
+textColor = "#172033"
+
+[theme.light.sidebar]
+backgroundColor = "#eff3fa"
 
 [theme.dark]
 primaryColor = "#3b82f6"
+backgroundColor = "#0d1321"
+secondaryBackgroundColor = "#182136"
+textColor = "#e8edf7"
+borderColor = "#2a3650"
+
+[theme.dark.sidebar]
+backgroundColor = "#090e1a"
