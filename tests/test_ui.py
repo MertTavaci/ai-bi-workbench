@@ -285,8 +285,8 @@ def test_cleaning_tabs_come_first_and_cards_count_what_is_left():
     at = AppTest.from_function(_messy_page, args=("data_explorer",), default_timeout=60).run()
     at.selectbox(key="explorer_table").set_value("messy").run()
     assert not at.exception
-    assert [t.label for t in at.tabs] == ["Preview", "Text check", "Duplicates", "Missing", "Rules", "Columns"]
-    assert _cards(at) == {"Text check": "3", "Duplicates": "1", "Missing": "1", "Rules": "–"}
+    assert [t.label for t in at.tabs] == ["Preview", "Text check", "Dates", "Duplicates", "Missing", "Rules", "Columns"]
+    assert _cards(at) == {"Text check": "3", "Dates": "0", "Duplicates": "1", "Missing": "1", "Rules": "–"}
     next(c for c in at.checkbox if "İzmr" in c.label).check().run()
     next(b for b in at.button if "Approve and create cleaned table" in b.label).click().run()
     assert at.toast                                              # visible even when scrolled down
@@ -590,3 +590,48 @@ def test_confidence_interval_is_not_rounded_to_one_decimal():
 def test_correlations_says_why_columns_are_not_in_the_list():
     at = _stats_page("Correlations")
     assert any("Şehir" in c.value and "looks like an ID" in c.value and "2 columns" in c.value for c in at.caption)
+
+
+# ---------- dates stored as text (BL-053) ----------
+def _dates_page() -> None:
+    import pandas as pd
+    import streamlit as st
+
+    from modules.database_manager import DatabaseManager
+    from ui import data_explorer
+
+    if "db" not in st.session_state:
+        db = DatabaseManager(":memory:")
+        db.load_dataframe(pd.DataFrame({
+            "sure": ["15.01.2026", "03.04.2026", "31.02.2026", None, "20.05.2026", "21.05.2026"],
+            "unsure": ["03/04/2026", "05/06/2026", "01/02/2026", "03/04/2026", "07/08/2026", None]}), "t", "t.csv")
+        st.session_state["db"] = db
+    data_explorer.render(st.session_state["db"])
+
+
+def test_text_dates_are_converted_only_after_a_choice_and_approval():
+    at = AppTest.from_function(_dates_page, default_timeout=60).run()
+    db = at.session_state["db"]
+    assert at.selectbox(key="date_t_sure").value.startswith("Day first: 03.04.2026 is 03 April 2026")
+    assert at.selectbox(key="date_t_unsure").value is None and not db.has_cleaned("t")
+    assert any("31\\.02\\.2026" in w.value and "blank" in w.value for w in at.warning)
+    at.button(key="apply_dates_t").click().run()
+    assert not at.exception
+    types = db.get_cleaned("t").dtypes
+    assert types["sure"].kind == "M" and types["unsure"].kind != "M"          # not decided: still text
+    at.selectbox(key="date_t_unsure").set_value(at.selectbox(key="date_t_unsure").options[1]).run()
+    at.button(key="apply_dates_t").click().run()
+    assert not at.exception and db.get_cleaned("t")["unsure"][0] == pd.Timestamp(2026, 3, 4)
+    assert db.get_table("t")["unsure"][0] == "03/04/2026"
+    for name in ("date_t_sure", "date_t_unsure"):                             # back to text
+        at.selectbox(key=name).set_value("Keep as text").run()
+    at.button(key="apply_dates_t").click().run()
+    assert not at.exception and db.get_cleaned("t")["sure"][0] == "15.01.2026"
+
+
+def test_a_blank_in_a_converted_column_cannot_be_filled_with_something_else():
+    at = AppTest.from_function(_dates_page, default_timeout=60).run()
+    at.button(key="apply_dates_t").click().run()
+    at.session_state["missing_editor_t_0"] = {"edited_rows": {0: {"action": "Fill with a value", "fill_value": "yok"}}}
+    at.button(key="apply_missing_t").click().run()
+    assert not at.exception and any("enter a date" in e.value for e in at.error)

@@ -50,6 +50,9 @@ extreme order makes the link look stronger than it is.
 - Text consistency check: finds `Antalya ` vs `Antalya`, `ISTANBUL` vs `İstanbul` (Turkish casing aware)
 - Possible typos: a rare spelling very similar to another value (`Yazılm` vs `Yazılım`) is suggested as a fix,
   towards the allowed-values list when the column has one; nothing changes until the user ticks it
+- Dates stored as text (`15.01.2026`, `15 Ocak 2026`, `Jan 15, 2026`) become real dates after approval. When every value
+  could be day or month first (`03.04.2026`) the user chooses; values that are no date are listed first. A warning says
+  when Excel has probably swapped day and month before the upload
 
 **Cleaning with review and approval**
 - The original upload is never modified; cleaning creates a separate cleaned copy
@@ -126,7 +129,7 @@ extreme order makes the link look stronger than it is.
 ## Structure
     app.py            Streamlit entry point
     config.py         settings
-    modules/          data_ingestion, data_profiling, data_cleaning, validation,
+    modules/          data_ingestion, data_profiling, text_dates, data_cleaning, validation,
                       database_manager (all DuckDB access), sql_validator, sql_engine,
                       ai_assistant, statistics, interpretation, dax_generator, powerbi_export
     ui/               Streamlit pages
@@ -160,7 +163,8 @@ Ask a question in plain English and the app drafts SQL with the Claude API.
 - Typo suggestions compare spellings letter by letter: they miss synonyms (Online vs Internet), very short
   values, long free text and typos at the very end of a word (they look like a suffix) unless the allowed list
   knows the word. Two real names that look alike can still be suggested, so each one needs a person's check.
-- Dates stored as text are not flagged or converted yet.
+- Dates stored as text: years with two digits (`15.01.26`) and AM/PM times are not recognised. Text dates written like
+  `2026-01-15` are not offered, because they already sort correctly and the app reads them as dates.
 - Warnings about values changed while loading appear only at upload time.
 - Rules cover number ranges and allowed lists; there are no rules that compare columns.
 - Duplicate detection finds fully identical rows only.

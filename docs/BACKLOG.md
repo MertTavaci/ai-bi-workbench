@@ -28,7 +28,6 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 
 | ID | Kaynak | Fikir |
 |---|---|---|
-| IDEA-01 | R | Metin olarak saklanan tarihleri tespit et ve onaylı dönüştür (README "Known limitations"). |
 | IDEA-02 | R | Kolonlar arası kurallar (ör. bitiş ≥ başlangıç). |
 | IDEA-04 | R | Anahtar kolona göre yakın-tekrar (near-duplicate) tespiti. |
 | IDEA-05 | R | SQL sonuçlarından hızlı grafik (önce `st.bar_chart` vb. yerleşik grafikler; plotly D-12 ile kaldırıldı, geri eklemek R16 gerektirir). |
@@ -93,3 +92,4 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-051 | 2026-12-29 | BL-050 hatası: puan kolonlarında (1-5 gibi) karar sıralama testinden, cümle ortalamadan geliyordu; ikisi ters düşünce yanlış grubu "en yüksek" gösteriyordu. Artık sıralama testinin öne koyduğu grubu söyler, ortalama ters yöndeyse uyarır. p = 0,049 ve 0,051 artık aynı "5" olarak yazılmaz. Bilinen sınır: yan yana iki uç satır, tek satır kontrolüne takılmaz. |
 | BL-052 | 2026-12-29 | "What does this mean?" Correlations bölümünde de var: kaç çift gerçekten ilişkili (düzeltilmiş p ile), en güçlü aynı yönlü ve ters yönlü çift, çok çift karşılaştırınca şansla çıkanlar, en güçlü çiftte tek satırın etkisi (yalnız Pearson). |
 | BL-041 | 2026-12-29 | Excel'de sayı + TRUE/FALSE karışık kolon: pandas TRUE'yu uyarısız 1 yapıyordu (`1, 0, TRUE, 5` -> `1, 0, 1, 5`). Artık hücreler dosyadaki gibi, metin olarak kalır ve uyarı satırı söyler (BL-040 ile aynı yol). Yalnız TRUE/FALSE ya da yalnız sayı olan kolonlar değişmedi. |
+| BL-053 | 2026-12-29 | Metin olarak saklanan tarihler (IDEA-01): Data Explorer'da **Dates** sekmesi ve kartı. Gün/ay sırası ancak bir değer kanıtlıyorsa seçili gelir, yoksa kullanıcı seçer. Tarih olmayan değerler onaydan önce listelenir, temiz kopyada boş kalır ve loglanır. Excel'in gün ile ayı yer değiştirmiş olabileceği durumda uyarı. Türkçe ay adları okunur. |
