@@ -98,3 +98,35 @@ def test_equal_groups_are_not_called_highest_and_lowest():
 
 def test_a_p_value_next_to_the_limit_is_not_rounded_onto_it():
     assert "4.9 of 100" in ex._chance(0.049) and "5.1 of 100" in ex._chance(0.051)
+
+
+def _pairs(df, method="pearson"):
+    pairs = st.correlation_pairs(df, list(df.columns), method)[1]
+    top = pairs.iloc[0]
+    return pairs, st.correlate(df, top["column A"], top["column B"])["one_row"]
+
+
+def test_matrix_counts_clear_pairs_and_names_both_directions():
+    rng = np.random.default_rng(0)
+    a = rng.normal(size=200)
+    df = pd.DataFrame({"a": a, "up": a + rng.normal(size=200) / 5, "down": -a + rng.normal(size=200), "noise": rng.normal(size=200)})
+    pairs, one = _pairs(df)
+    text = _text(ex.explain_pairs(pairs, one))
+    assert (pairs["corrected p"] < 0.05).sum() == 3 and "3 of the 6 pairs show" in text
+    assert "a and up go up together (0.98, large)" in text and "a and down go in opposite directions most clearly" in text
+    assert "about 0.3 would" in text and "One row" not in text and "causes" in text
+
+
+def test_matrix_without_a_clear_link_does_not_claim_one():
+    rng = np.random.default_rng(5)
+    pairs, _ = _pairs(pd.DataFrame(rng.normal(size=(12, 5)), columns=list("abcde")))
+    assert (pairs["corrected p"] >= 0.05).all()
+    text = _text(ex.explain_pairs(pairs, None))
+    assert "does not show a clear link" in text and "not proof" in text and "together" not in text
+
+
+def test_matrix_with_one_pair_names_the_single_row_behind_it():
+    df = pd.DataFrame({"q": [1, 2, 3, 4, 5, 6, 7, 8, 99], "r": [5, 3, 6, 2, 5, 4, 6, 3, 900]})
+    text = _text(ex.explain_pairs(*_pairs(df)))
+    assert "The two columns show a clear link" in text and "1,000 samples" in text and "Check that row" in text
+    assert ex.explain_pairs(pd.DataFrame(), None) == []

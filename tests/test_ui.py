@@ -493,6 +493,7 @@ def test_every_column_can_be_described_and_correlated():
         assert not at.exception, col
     at.radio(key="stats_section").set_value("Correlations").run()
     assert not at.exception and any("corrected p" in d.value.columns for d in at.dataframe)
+    assert any(e.label == "What does this mean?" and len(e.markdown) == 4 for e in at.expander)
 
 
 def test_statistics_page_survives_a_continuous_column_and_odd_tables():
