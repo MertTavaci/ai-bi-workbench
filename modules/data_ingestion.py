@@ -286,6 +286,18 @@ def excel_nullable_types(df: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def restore_true_false(df: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
+    """pandas reads the cells 1, 0, TRUE, 5 as the numbers 1, 0, 1, 5. Put the cells of such a column back as they
+    are in the file, so that mixed_columns() sees them. Cells that pandas read as blank stay blank."""
+    for col in df.columns:
+        if col not in raw.columns or not is_numeric_dtype(df[col]) or is_bool_dtype(df[col]):
+            continue
+        is_true_false = raw[col].map(lambda v: isinstance(v, (bool, np.bool_)))
+        if is_true_false.any() and not is_true_false[df[col].notna()].all():
+            df[col] = raw[col].astype(object).where(df[col].notna(), None)
+    return df
+
+
 def _cell_kind(v) -> str:
     if isinstance(v, (bool, np.bool_)):
         return "TRUE/FALSE"
@@ -388,6 +400,8 @@ def ingest_file(filename: str, data: bytes) -> list[IngestedTable]:
         if df.empty and len(df.columns) == 0:
             continue  # blank sheet
         df, raw, blank_warnings = blank_rows(df, raw)
+        if check_converted:
+            df = restore_true_false(df, raw)
         warnings = blank_warnings + silent_change_warnings(df, raw, check_converted)  # BEFORE renaming columns
         if check_converted:                       # Excel
             df = excel_nullable_types(df, raw)

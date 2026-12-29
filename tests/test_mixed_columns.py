@@ -70,3 +70,28 @@ def test_times_durations_and_long_numbers(values, expected, found):
 def test_a_cell_with_only_spaces_is_described():
     stored, warnings = _load([1, 2, " ", 4])
     assert stored.tolist() == ["1", "2", " ", "4"] and "row 4: a cell with only spaces" in warnings[0]
+
+
+# ---------- BL-041: pandas turned TRUE into 1 without a word ----------
+@pytest.mark.parametrize("values, expected, found", [
+    ([1, 0, True, 5], ["1", "0", "TRUE", "5"], "3 numbers, 1 TRUE/FALSE"),
+    ([True, False, True, 1], ["TRUE", "FALSE", "TRUE", "1"], "3 TRUE/FALSE, 1 number"),
+    ([2.5, None, False, 4], ["2.5", None, "FALSE", "4"], "2 numbers, 1 TRUE/FALSE"),
+    ([1, "N/A", True, 3], ["1", None, "TRUE", "3"], "2 numbers, 1 TRUE/FALSE"),
+])
+def test_true_false_among_numbers_is_not_turned_into_a_number(values, expected, found):
+    stored, warnings = _load(values)
+    assert [None if pd.isna(v) else v for v in stored] == expected
+    mixed = [w for w in warnings if "different kinds" in w]
+    assert len(mixed) == 1 and found in mixed[0] and not any("converted to numbers" in w for w in warnings)
+
+
+def test_a_number_stored_as_text_next_to_true_is_not_reported_as_converted():
+    stored, warnings = _load([1, "5", True])
+    assert stored.tolist() == ["1", "5", "TRUE"]
+    assert len(warnings) == 1 and "different kinds" in warnings[0]
+
+
+def test_one_true_in_a_long_number_column():
+    stored, warnings = _load([*range(3000), True])
+    assert stored.iloc[-1] == "TRUE" and "row 3002: 'TRUE'" in warnings[0]

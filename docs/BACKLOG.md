@@ -21,7 +21,6 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 
 | ID | P | Durum | Kaynak | Başlık | Not |
 |---|---|---|---|---|---|
-| BL-041 | P3 | Idea | R | Sayı + TRUE/FALSE karışık Excel kolonu | pandas TRUE'yu uyarısız 1 yapıyor (`1, 0, TRUE, 5` -> `1, 0, 1, 5`). En azından uyarı çıkmalı. BL-040 review'ünde bulundu. |
 | BL-027 | P2 | Idea | U | Gerçek API ile AI doğrulaması | Gerçek anahtarla bir soru, prompt gösterimi ve en az bir hata mesajı (ör. geçersiz anahtar). API, Claude Pro'dan ayrı faturalanır. |
 | BL-028 | P3 | Idea | U | Repo public kontrolü | Örnek Excel dosyası repodan çıkarıldı; testler uydurma anket verisi kullanıyor. API anahtarı/token bulunmadı. Commit e-postasını GitHub noreply adresine geçirmeyi değerlendir. README ekran görüntüleri eklendi (2026-12-28). GitHub About ve topics eklendi (2026-12-28). |
 
@@ -93,3 +92,4 @@ Tek sahibi orkestra şefi (bkz. `WORKFLOW.md`). Ajanlar bu dosyayı değiştirme
 | BL-050 | 2026-12-29 | "What does this mean?": Statistics'te One column ve Two columns sonuçlarını dört soruyla açıklar (ne demek, ne kadar emin olabilirim, ne demiyor, sırada ne var). Sabit kurallar, AI ve internet yok (`modules/interpretation.py`). Tek bir satır Pearson'ı 0,2'den fazla değiştiriyorsa o satırı ve onsuz sonucu söyler. Correlations bölümünde henüz yok. |
 | BL-051 | 2026-12-29 | BL-050 hatası: puan kolonlarında (1-5 gibi) karar sıralama testinden, cümle ortalamadan geliyordu; ikisi ters düşünce yanlış grubu "en yüksek" gösteriyordu. Artık sıralama testinin öne koyduğu grubu söyler, ortalama ters yöndeyse uyarır. p = 0,049 ve 0,051 artık aynı "5" olarak yazılmaz. Bilinen sınır: yan yana iki uç satır, tek satır kontrolüne takılmaz. |
 | BL-052 | 2026-12-29 | "What does this mean?" Correlations bölümünde de var: kaç çift gerçekten ilişkili (düzeltilmiş p ile), en güçlü aynı yönlü ve ters yönlü çift, çok çift karşılaştırınca şansla çıkanlar, en güçlü çiftte tek satırın etkisi (yalnız Pearson). |
+| BL-041 | 2026-12-29 | Excel'de sayı + TRUE/FALSE karışık kolon: pandas TRUE'yu uyarısız 1 yapıyordu (`1, 0, TRUE, 5` -> `1, 0, 1, 5`). Artık hücreler dosyadaki gibi, metin olarak kalır ve uyarı satırı söyler (BL-040 ile aynı yol). Yalnız TRUE/FALSE ya da yalnız sayı olan kolonlar değişmedi. |
