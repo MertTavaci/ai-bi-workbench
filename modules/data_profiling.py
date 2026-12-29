@@ -142,6 +142,8 @@ def typo_suggestions(df: pd.DataFrame, rules: dict | None = None) -> list[dict]:
             for other, h in groups.items():
                 if other == key or (allowed and not is_allowed[other]) or (not allowed and h["rows"] <= g["rows"]):
                     continue
+                if not allowed and g["rows"] > max(config.TYPO_MAX_ROWS, config.TYPO_MAX_SHARE * h["rows"]):
+                    continue
                 if _not_a_typo_pair(key, other, is_allowed[other]):
                     continue
                 ratio = difflib.SequenceMatcher(None, key, other).ratio()

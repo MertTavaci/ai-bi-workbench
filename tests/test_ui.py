@@ -635,3 +635,26 @@ def test_a_blank_in_a_converted_column_cannot_be_filled_with_something_else():
     at.session_state["missing_editor_t_0"] = {"edited_rows": {0: {"action": "Fill with a value", "fill_value": "yok"}}}
     at.button(key="apply_missing_t").click().run()
     assert not at.exception and any("enter a date" in e.value for e in at.error)
+
+
+def _spaces_page() -> None:
+    import pandas as pd
+    import streamlit as st
+
+    from modules.database_manager import DatabaseManager
+    from ui import data_explorer
+
+    if "db" not in st.session_state:
+        db = DatabaseManager(":memory:")
+        db.load_dataframe(pd.DataFrame({"id": range(5), "item": ["Tea Bag "] * 3 + ["TEA BAG", "Cup"]}), "t", "t.csv")
+        st.session_state["db"] = db
+    data_explorer.render(st.session_state["db"])
+
+
+def test_the_kept_spelling_never_has_extra_spaces():
+    at = AppTest.from_function(_spaces_page, default_timeout=60).run()
+    assert at.selectbox(key="keep_t_0").value == "Tea Bag"                   # not 'Tea Bag ', the most common one
+    next(b for b in at.button if "Approve and create cleaned table" in b.label).click().run()
+    assert at.session_state["db"].get_cleaned("t")["item"].tolist() == ["Tea Bag"] * 4 + ["Cup"]
+    at.radio(key="view_t").set_value("Cleaned").run()
+    assert not at.exception and _cards(at)["Text check"] == "0"

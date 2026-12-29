@@ -115,3 +115,25 @@ def test_true_false_fill_survives_saving_and_replaying_the_log():
     replayed, _ = c.apply_operations(db.get_table(name), c.ops_from_log(db.list_transformations(name)))
     assert replayed["ok"].tolist() == [True, True, False]
     assert pd.api.types.is_bool_dtype(db.get_cleaned(name)["ok"])          # stored as BOOLEAN, not text
+
+
+# ---------- BL-055: big tables ----------
+def test_a_chain_of_fixes_and_blanks_give_the_same_log_as_one_by_one():
+    df = pd.DataFrame({"a": ["x ", "x", None, "y", "x "], "n": [1, 2, 2, 3, None]})
+    cleaned, log = c.apply_fixes(df, [{"column": "a", "old": "x ", "new": "x"}, {"column": "a", "old": "x", "new": "z"},
+                                          {"column": "a", "old": "x ", "new": "q"}, {"column": "n", "old": 2, "new": 9}])
+    assert [None if pd.isna(v) else v for v in cleaned["a"]] == ["z", "z", None, "y", "z"]
+    assert cleaned["n"].tolist()[:4] == [1, 9, 9, 3]
+    assert log["rows_affected"].tolist() == [2, 3, 2] and df["a"][0] == "x "
+
+
+def test_many_decisions_on_a_big_table_are_quick():
+    import time
+    n = 200_000
+    df = pd.DataFrame({"product": [f"item {i % 2000} " for i in range(n)], "id": [None, 1.0] * (n // 2)})
+    ops = [{"op": "replace_text", "column": "product", "old": f"item {i} ", "new": f"item {i}"} for i in range(2000)]
+    ops += [{"op": "missing_fill", "row": i + 2, "column": "id", "value": "0"} for i in range(0, n, 2)]
+    start = time.perf_counter()
+    cleaned, log = c.apply_operations(df, ops)
+    assert time.perf_counter() - start < 5                               # row by row this takes far longer
+    assert cleaned["product"][1999] == "item 1999" and cleaned["id"].sum() == n / 2 and len(log) == 2000 + n / 2

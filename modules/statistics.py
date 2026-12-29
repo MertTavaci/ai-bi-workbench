@@ -186,6 +186,11 @@ def short(value: float) -> str:
     return "–" if pd.isna(value) else f"{rounded(value):,.12g}"
 
 
+def r_text(r: float) -> str:
+    """A correlation with two digits, without the minus of '-0.00'."""
+    return f"{r:.2f}".replace("-0.00", "0.00")
+
+
 def p_text(p: float) -> str:
     return "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
 
@@ -381,9 +386,9 @@ def correlate(df: pd.DataFrame, a: str, b: str) -> dict:
     result["one_row"] = _one_row(x, y, pearson.statistic)
     if p < config.STATS_ALPHA:
         result["headline"] = (f"When {a} goes up, {b} tends to go {'up' if r > 0 else 'down'}. The link is "
-                              f"{size_word(r, R_STEPS)} ({name} = {r:.2f}, {p_text(p)}).")
+                              f"{size_word(r, R_STEPS)} ({name} = {r_text(r)}, {p_text(p)}).")
     else:
-        result["headline"] = f"No clear link between {a} and {b} ({name} = {r:.2f}, {p_text(p)})."
+        result["headline"] = f"No clear link between {a} and {b} ({name} = {r_text(r)}, {p_text(p)})."
     return result
 
 
@@ -408,9 +413,23 @@ def correlation_pairs(df: pd.DataFrame, columns: list[str], method: str) -> tupl
     return matrix, pairs
 
 
+def measures_differ(df: pd.DataFrame, matrix: pd.DataFrame, method: str) -> str:
+    """A sentence about the pair on which Pearson and Spearman differ most, or '' when they roughly agree everywhere."""
+    names = {"pearson": "Pearson", "spearman": "Spearman"}
+    other = next(m for m in names if m != method)
+    columns = list(matrix.columns)
+    gap = (matrix - correlation_pairs(df, columns, other)[0]).abs().where(np.triu(np.ones(matrix.shape, dtype=bool), 1)).stack()
+    if gap.empty or gap.max() <= config.STATS_MAX_R_GAP:
+        return ""
+    a, b = gap.idxmax()
+    here, there = matrix.loc[a, b], correlation_pairs(df, [a, b], other)[0].loc[a, b]
+    return (f"{a} and {b}: {names[method]} says {r_text(here)}, but {names[other]} says {r_text(there)}. A few extreme values "
+            "or a curve can cause this, and Pearson is the one they mislead. Look at the pair under Two columns.")
+
+
 def strongest_text(pairs: pd.DataFrame) -> str:
     top = pairs.iloc[0]
-    names, r = f"{top['column A']} and {top['column B']}", f"{top['value']:.2f}"
+    names, r = f"{top['column A']} and {top['column B']}", r_text(top['value'])
     if top["corrected p"] < config.STATS_ALPHA:
         return f"Strongest link: {names} ({r}, {size_word(top['value'], R_STEPS)})."
     return f"No clear link between these columns: even the strongest pair, {names} ({r}), could be chance."

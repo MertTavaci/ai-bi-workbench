@@ -245,3 +245,19 @@ def test_a_weak_pair_is_not_presented_as_a_finding():
     row = {"column A": "a", "column B": "b", "value": .1044, "n": 400, "p-value": .037, "corrected p": .111}
     assert "No clear link" in st.strongest_text(pd.DataFrame([row]))
     assert "Strongest link: a and b (-0.80, large)" in st.strongest_text(pd.DataFrame([{**row, "value": -.8, "corrected p": .001}]))
+
+
+def test_a_link_that_pearson_misses_is_pointed_out():
+    rng = np.random.default_rng(0)
+    x = rng.uniform(1, 10, 400)
+    df = pd.DataFrame({"qty": x, "price": 20 - x + rng.normal(size=400), "other": rng.normal(size=400)})
+    matrix, _ = st.correlation_pairs(df, list(df), "pearson")
+    assert st.measures_differ(df, matrix, "pearson") == ""
+    df.loc[[0, 1, 2], ["qty", "price"]] = [[80_000, 1], [-80_000, 1], [1, 9_000]]
+    matrix, pairs = st.correlation_pairs(df, list(df), "pearson")
+    assert "qty and price: Pearson says 0.00, but Spearman says -0.9" in st.measures_differ(df, matrix, "pearson")
+    assert "-0.00" not in st.strongest_text(pairs)
+
+
+def test_zero_has_no_minus():
+    assert st.r_text(-0.001) == "0.00" and st.r_text(-0.39) == "-0.39"

@@ -137,3 +137,11 @@ def test_similarity_shown_for_a_chain_is_against_the_final_target():
     df = pd.DataFrame({"d": ["Muhasebe"] * 10 + ["Muhasbe"] * 5 + ["Muhsbe"] * 2})
     s = {x["value"]: x for x in p.typo_suggestions(df)}
     assert s["Muhsbe"]["similarity"] == round(difflib.SequenceMatcher(None, "muhsbe", "muhasebe").ratio(), 2)
+
+
+def test_a_common_value_is_not_called_a_typo_of_a_similar_one():
+    from modules.data_profiling import typo_suggestions
+    countries = pd.DataFrame({"Country": ["Austria"] * 401 + ["Australia"] * 1259})
+    assert typo_suggestions(countries) == []
+    assert typo_suggestions(countries, {"Country": {"type": "allowed", "values": ["Australia"]}})      # the list decides
+    assert typo_suggestions(pd.DataFrame({"d": ["Yazılm"] * 60 + ["Yazılım"] * 5000}))                 # 1%: still rare

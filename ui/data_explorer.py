@@ -723,7 +723,11 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
                    "'İstanbul'.")
     for i, g in enumerate(groups):
         counts = dict(g["variants"])
-        options = list(counts)
+        # never offer a spelling with extra spaces: it would be cleaned into a value that Text check reports again
+        tidy: dict[str, int] = {}
+        for v, n in counts.items():
+            tidy[" ".join(v.split())] = tidy.get(" ".join(v.split()), 0) + n
+        options = sorted(tidy, key=lambda v: -tidy[v])
         # If the table has an 'allowed values' rule for this column, the correct spelling is known:
         # preselect it instead of guessing that the most frequent spelling is the right one.
         allowed = rules.get(g["column"], {}).get("values", [])
@@ -736,7 +740,7 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
         keep = right.selectbox(
             f"{g['column']}, group {i + 1}: which spelling should be kept?", options, label_visibility="collapsed",
             index=options.index(preferred[0]) if preferred else 0, key=f"keep_{table}_{i}",
-            format_func=lambda v, c=counts, a=allowed: f"Keep {v!r}  ({plural(c[v], 'row')})"
+            format_func=lambda v, c=tidy, a=allowed: f"Keep {v!r}  ({plural(c[v], 'row')})"
                                                        + ("  ✔ in your allowed list" if v in a else ""))
         fixes += [{"column": g["column"], "old": v, "new": keep} for v in counts if v != keep]
         kept[(g["column"], prof.normalize_text(keep))] = keep
