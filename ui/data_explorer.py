@@ -5,6 +5,7 @@ import streamlit as st
 import config
 from modules import data_cleaning as clean
 from modules import data_profiling as prof
+from modules import text_dates
 from modules.data_ingestion import IngestionError, ingest_file
 from modules.database_manager import DatabaseManager
 from modules.validation import (
@@ -120,17 +121,20 @@ def _inspect_section(db: DatabaseManager) -> None:
     findings = (len(typos) + sum((c, old) not in in_typos for c, old, _, _ in trims)
                 + sum(any((g["column"], v) not in in_typos for v, _ in g["variants"]) for g in groups))
 
+    dates = text_dates.find_text_dates(df)
+
     st.caption(f"{plural(s['rows'], 'row')}, {plural(s['columns'], 'column')}. Problems found in "
                f"{'the cleaned copy' if view == 'Cleaned' else 'the original'}, one card per tab below:")
-    cards = st.columns(4)
+    cards = st.columns(5)
     problem_card(cards[0], "Text check", findings, "Spelling groups, possible typos and values with extra spaces.")
-    problem_card(cards[1], "Duplicates", s["duplicate_rows"], "Rows that repeat an earlier row.")
-    problem_card(cards[2], "Missing", s["missing_cells"], f"Blank cells: {s['missing_pct']}% of all cells.")
-    problem_card(cards[3], "Rules", len(report) if applicable else None,
+    problem_card(cards[1], "Dates", len(dates), "Columns whose dates are stored as text.")
+    problem_card(cards[2], "Duplicates", s["duplicate_rows"], "Rows that repeat an earlier row.")
+    problem_card(cards[3], "Missing", s["missing_cells"], f"Blank cells: {s['missing_pct']}% of all cells.")
+    problem_card(cards[4], "Rules", len(report) if applicable else None,
                  "Values that break a rule you saved. A dash means that no rules are saved yet.")
 
-    t_prev, t_text, t_dups, t_missing, t_rules, t_cols = st.tabs(
-        ["Preview", "Text check", "Duplicates", "Missing", "Rules", "Columns"])
+    t_prev, t_text, t_dates, t_dups, t_missing, t_rules, t_cols = st.tabs(
+        ["Preview", "Text check", "Dates", "Duplicates", "Missing", "Rules", "Columns"])
 
     with t_prev:
         _preview(df, view, report, table)
@@ -141,6 +145,14 @@ def _inspect_section(db: DatabaseManager) -> None:
             _text_fix_section(db, table, df, groups, typos, trims, rules)
         else:
             _text_left_section(df, groups, typos)
+    with t_dates:
+        if not dates:
+            st.success("No dates stored as text.")
+        elif view == "Cleaned":
+            st.info("These columns are still text in the cleaned copy: "
+                    f"{', '.join(plain(d['column']) for d in dates)}. Switch Version to Original to convert them.")
+        else:
+            _dates_section(db, table)
     with t_dups:
         if s["duplicate_rows"] == 0:
             st.success("No fully duplicated rows.")
@@ -540,6 +552,75 @@ def _rule_ops(decisions: list[dict], types, rules: dict) -> tuple[list[dict], li
     return ops, errors
 
 
+KEEP_TEXT = "Keep as text"
+
+
+def _date_reason(d: dict) -> str:
+    """Why this order was chosen, or why the user has to choose."""
+    if d["order"] == "any":
+        return ""
+    if d["order"] == "either":
+        return (f"Every date here can be read both ways ({plain(d['unsure'])}), so only you can say which is right. "
+                "Turkish files usually write the day first, US files the month.")
+    if d["order"] == "mixed":
+        return "Some dates only fit with the day first and others only with the month first. Check where they come from."
+    return f"{plain(d['proof'])} only fits with the {d['order'].removesuffix(' first')} first."
+
+
+def _dates_section(db: DatabaseManager, table: str) -> None:
+    existing = _existing_ops(db, table)
+    saved = {o["column"]: o["value"] for o in existing if o["op"] in clean.DATE_ACTIONS}
+    # the values as they are when the dates are read: after Text check, Rules and Missing, before rows are dropped
+    before, _ = clean.apply_operations(db.get_table(table), [o for o in existing if o["op"] not in
+                                                             clean.DATE_ACTIONS | clean.DROP_ACTIONS])
+    st.markdown("**Turn text into real dates**")
+    st.caption("Text dates cannot be sorted by day or grouped by month. Nothing changes until you approve, and the "
+               "original stays as it is.")
+    ops, undecided = [], []
+    for d in text_dates.find_text_dates(before):
+        col = d["column"]
+        left, right = st.columns(2, vertical_alignment="center")
+        left.markdown(f"**{plain(col)}**: {plural(d['filled'], 'value')}  \n{_date_reason(d)}")
+        if d["order"] == "any":
+            labels = {"Convert to dates": text_dates.DAY_FIRST, KEEP_TEXT: None}
+        else:
+            labels = {f"{order.capitalize()}: {d['unsure'] or d['proof']} is {shown:%d %B %Y}" if shown else order.capitalize(): order
+                      for order in (text_dates.DAY_FIRST, text_dates.MONTH_FIRST)
+                      for shown in [text_dates.read_date(d["unsure"] or d["proof"], order)]} | {KEEP_TEXT: None}
+        start = saved.get(col) or {"any": text_dates.DAY_FIRST}.get(d["order"], d["order"])
+        options = list(labels)
+        index = next((i for i, k in enumerate(options) if labels[k] == start), None)
+        choice = right.selectbox(f"How to read {col}", options, index=index, label_visibility="collapsed",
+                                 placeholder="Choose how to read it", key=f"date_{table}_{col}")
+        if d["maybe_swapped"]:
+            st.warning(f"{plain(col)}: Excel may have swapped day and month in some rows before you uploaded the file. "
+                       "The text dates all have a day above 12 and the real dates never do, which happens when a file "
+                       "is opened in an Excel with the other date order. Compare a few rows with the source.")
+        if choice is None:
+            undecided.append(col)
+            continue
+        if labels[choice] is None:
+            continue
+        ops.append({"op": "text_to_date", "column": col, "value": labels[choice]})
+        read = text_dates.to_dates(before[col], labels[choice])
+        lost = before[col][before[col].notna() & read.isna()].astype(str).value_counts()
+        example = pd.DataFrame({"in the file": before[col], "becomes": read.dt.strftime("%d %B %Y")})[read.notna()]
+        with st.expander(f"{plural(int(read.notna().sum()), 'date')} read from {col}: look at some of them"):
+            st.dataframe(example.drop_duplicates().head(config.DATE_EXAMPLES), hide_index=True, width="stretch")
+        if len(lost):
+            shown = ", ".join(f"{v!r} ({n})" for v, n in list(lost.items())[:config.SPELLINGS_IN_LABEL])
+            more = f" and {len(lost) - config.SPELLINGS_IN_LABEL} more" if len(lost) > config.SPELLINGS_IN_LABEL else ""
+            st.warning(f"{plain(col)}: {plural(int(lost.sum()), 'value')} cannot be read as a date this way and will be "
+                       f"blank in the cleaned copy: {plain(shown)}{more}. To keep them, choose '{KEEP_TEXT}' or fix the file.")
+    if undecided:
+        st.info(f"Not decided yet, so it stays text: {', '.join(map(plain, undecided))}.")
+    if st.button("Approve dates", icon=":material/check:", type="primary", key=f"apply_dates_{table}",
+                 disabled=not ops and not saved):
+        _rebuild(db, table, clean.DATE_ACTIONS, ops)
+        st.session_state["flash"] = "Dates applied to the cleaned copy. Switch Version to Cleaned to see it."
+        st.rerun()
+
+
 def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFrame) -> None:
     counts = df.isna().sum()
     blanks = {c: int(n) for c, n in counts[counts > 0].sort_values(ascending=False, kind="stable").items()}
@@ -588,6 +669,10 @@ def _missing_section(db: DatabaseManager, table: str, view: str, df: pd.DataFram
             elif code == "missing_fill":
                 numeric = pd.api.types.is_numeric_dtype(df[col])
                 err, value = _check_replacement(col, r["fill_value"], db.get_rules(table), numeric=numeric)
+                order = next((o["value"] for o in _existing_ops(db, table)
+                              if o["op"] in clean.DATE_ACTIONS and o["column"] == col), None)
+                if not err and order and text_dates.read_date(value, order) is None:
+                    err = "this column is converted to dates, so enter a date like 15.01.2026"
                 if err:
                     errors.append(f"{col}: {err}")
                     continue

@@ -8,6 +8,7 @@ from pandas.api.types import is_bool_dtype, is_integer_dtype, is_numeric_dtype
 
 from modules.data_profiling import text_columns
 from modules.data_profiling import variant_groups as find_variant_groups  # noqa: F401  (used by the UI and tests)
+from modules.text_dates import to_dates
 
 
 def find_trim_only(df: pd.DataFrame, groups: list[dict]) -> list[tuple[str, str, str, int]]:
@@ -48,6 +49,7 @@ MISSING_ACTIONS = {"missing_fill", "missing_drop"}
 SET_ACTIONS = {"rule_blank", "rule_replace", "missing_fill"}
 DUP_ACTIONS = {"dup_drop"}
 DROP_ACTIONS = {"rule_drop", "missing_drop", "dup_drop"}
+DATE_ACTIONS = {"text_to_date"}
 LOG_COLUMNS = ["action", "column_name", "excel_row", "old_value", "new_value", "rows_affected"]
 
 
@@ -56,8 +58,9 @@ def apply_operations(df: pd.DataFrame, ops: list[dict]) -> tuple[pd.DataFrame, p
       {'op': 'replace_text', 'column', 'old', 'new'}
       {'op': 'rule_blank' | 'rule_replace' | 'missing_fill', 'row': excel_row, 'column', 'value'}
       {'op': 'rule_drop' | 'missing_drop', 'row': excel_row, 'column'}
+      {'op': 'text_to_date', 'column', 'value': 'day first' | 'month first'}
     'row' is the Excel row number (header = row 1). Returns (cleaned_copy, log).
-    Order: text replacements, then cell changes, then row drops, so row numbers always refer to the original."""
+    Order: text replacements, cell changes, text to dates, then row drops, so row numbers always refer to the original."""
     text_ops = [{"column": o["column"], "old": o["old"], "new": o["new"]} for o in ops if o["op"] == "replace_text"]
     cleaned, text_log = apply_fixes(df, text_ops)
     log = [{"action": "replace_text", "excel_row": None, **r} for r in text_log.to_dict("records")]
@@ -85,6 +88,18 @@ def apply_operations(df: pd.DataFrame, ops: list[dict]) -> tuple[pd.DataFrame, p
                     "new_value": None if op["op"] == "rule_blank" else str(op["value"]),
                     "rows_affected": 1})
 
+    for op in ops:
+        if op["op"] not in DATE_ACTIONS or op["column"] not in cleaned.columns:
+            continue
+        col, before = op["column"], cleaned[op["column"]]
+        cleaned[col] = to_dates(before, op["value"])
+        log.append({"action": op["op"], "column_name": col, "excel_row": None, "old_value": None,
+                    "new_value": op["value"], "rows_affected": int(cleaned[col].notna().sum())})
+        # what could not be read is blank now; logged for the reader, not replayed by ops_from_log
+        for value, n in before[before.notna() & cleaned[col].isna()].astype(str).value_counts().items():
+            log.append({"action": "date_blank", "column_name": col, "excel_row": None, "old_value": value,
+                        "new_value": None, "rows_affected": int(n)})
+
     seen, drop_pos = set(), set()
     for op in ops:
         if op["op"] in DROP_ACTIONS and 0 <= op["row"] - 2 < len(cleaned):
@@ -111,6 +126,8 @@ def ops_from_log(log: pd.DataFrame) -> list[dict]:
             action = "replace_text"           # rows written before decisions existed
         if action == "replace_text":
             ops.append({"op": action, "column": r["column_name"], "old": r["old_value"], "new": r["new_value"]})
+        elif action in DATE_ACTIONS:
+            ops.append({"op": action, "column": r["column_name"], "value": r["new_value"]})
         elif action in SET_ACTIONS and present(r.get("excel_row")):
             ops.append({"op": action, "row": int(r["excel_row"]), "column": r["column_name"],
                         "value": r.get("new_value") if present(r.get("new_value")) else None})

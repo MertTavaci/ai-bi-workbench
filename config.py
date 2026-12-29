@@ -67,3 +67,10 @@ STATS_QQ_POINTS = 300
 STATS_MAX_BINS = 60             # bars in a histogram
 STATS_MAX_POINTS = 2000         # points drawn in a scatter chart
 STATS_MATRIX_COLUMNS = 12       # columns preselected for the correlation matrix
+
+# Dates stored as text (Data Explorer, Dates tab)
+DATE_MIN_SHARE = 0.8            # a text column is offered when at least this share of its values are dates
+DATE_MIN_YEAR, DATE_MAX_YEAR = 1900, 2100      # a year outside this is taken for a typing error
+DATE_SAMPLE = 200               # distinct values looked at before all of them are read
+DATE_EXAMPLES = 10              # dates shown before they are approved
+DATE_SWAP_MIN_ROWS = 5          # real dates needed before "day and month may be swapped" is said

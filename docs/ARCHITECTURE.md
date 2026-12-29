@@ -11,6 +11,7 @@ modules/               Mantık (Streamlit yok, unit-test'li)
   interpretation       istatistik sonucunu sabit kurallarla günlük dile çevirir ("What does this mean?"); AI yok
   statistics           betimsel istatistik (IQR aykırı değer dahil), grup karşılaştırma, korelasyon, ki-kare (scipy);
                        test kolon türünden seçilir, hesaplanamayan p değeri uydurulmaz
+  text_dates           metin olarak saklanan tarihleri bulur ve okur; gün/ay sırası belirsizse tahmin etmez
   data_cleaning        kararları (operations) orijinal tabloya yeniden oynatır -> (cleaned, log)
   validation           geçerlilik kuralları (aralık / izinli değerler) ve kural editörü yardımcıları
   database_manager     TÜM DuckDB erişimi (R5)
