@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 import config
-from modules.statistics import short
+from modules.statistics import R_STEPS, short, size_word
 
 MEANING, TRUST, LIMITS, NEXT = ("In plain words", "How sure can I be?", "What it does not say", "What to check next")
 
@@ -150,4 +150,33 @@ def explain_number(d: dict, column: str, rating: bool) -> list[tuple[str, str]]:
     return [(MEANING, meaning), (TRUST, trust),
             (LIMITS, "It does not say why the values are high or low, or whether they are good. For that you need "
                      "something to compare with: a target, last year, another group."),
+            (NEXT, " ".join(steps))]
+
+
+def explain_pairs(pairs: pd.DataFrame, one_row: dict | None) -> list[tuple[str, str]]:
+    """The correlation matrix. one_row: what correlate() says about the strongest pair (Pearson only)."""
+    if pairs.empty:
+        return []
+    clear = pairs[pairs["corrected p"] < config.STATS_ALPHA]
+    total, top = len(pairs), pairs.iloc[0]
+    meaning = (f"{len(clear)} of the {total} pairs {'shows' if len(clear) == 1 else 'show'} a clear link." if total > 1 and len(clear)
+               else "This data does not show a clear link between any of these columns." if clear.empty else "The two columns show a clear link.")
+    for rows, way in ((clear[clear["value"] > 0], "go up together"), (clear[clear["value"] < 0], "go in opposite directions")):
+        if len(rows):
+            r = rows.iloc[0]
+            meaning += (f" {r['column A']} and {r['column B']} {way}{' most clearly' if len(rows) > 1 else ''} "
+                        f"({r['value']:.2f}, {size_word(r['value'], R_STEPS)}).")
+    trust = (f"The more pairs you compare, the more of them look linked by chance: of {total} pairs with no real link, about "
+             f"{short(round(total * config.STATS_ALPHA, 1))} would have a p-value below {config.STATS_ALPHA}. The count above "
+             "uses the corrected p-values, which allow for that." if total > 1 else _chance(top["p-value"]))
+    steps = []
+    if one_row:
+        trust += (f" One row has a big say in the strongest pair: without it, {top['column A']} and {top['column B']} go "
+                  f"from {one_row['r']:.2f} to {one_row['without']:.2f}.")
+        steps.append("Check that row: is it real or a typing error?")
+    steps.append(f"Open {top['column A']} and {top['column B']} under Two columns and look at the chart: one number can hide "
+                 "a curve or a few extreme rows.")
+    return [(MEANING, meaning), (TRUST, trust),
+            (LIMITS, NO_PROOF if clear.empty else "It does not say that one column causes the other. Two columns can also "
+             "move together because they measure almost the same thing."),
             (NEXT, " ".join(steps))]
