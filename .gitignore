@@ -15,3 +15,6 @@ docs/learning/*
 /*.xlsx
 /*.xls
 /*.csv
+
+# Downloaded public data sets (see the README for the source)
+data/online_retail/

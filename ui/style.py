@@ -36,6 +36,20 @@ CSS = """
 
   [class*="st-key-follow_theme"] {display: none;}      /* no gap for the invisible part of follow_theme() */
 
+  /* While Python works, the page still shows the old numbers and choices: cover it, so that nothing can be clicked. Only
+     after 0.4 s, otherwise every quick click would flash. Streamlit marks the page itself (data-test-script-state). */
+  @keyframes work-show {to {visibility: visible; opacity: 1;}}
+  @keyframes work-turn {to {rotate: 360deg;}}
+  [data-testid="stApp"][data-test-script-state="running"][data-test-connection-state="CONNECTED"]::before,
+  [data-testid="stApp"][data-test-script-state="running"][data-test-connection-state="CONNECTED"]::after {position: fixed;
+     z-index: 2000000; visibility: hidden; opacity: 0;}
+  [data-testid="stApp"][data-test-script-state="running"][data-test-connection-state="CONNECTED"]::before {content: "Working on it…";
+     inset: 0; display: grid; place-items: center; padding-top: 5.5rem; cursor: progress; color: var(--ink); font-size: .95rem;
+     background: light-dark(rgba(255,255,255,.72), rgba(10,10,11,.72)); animation: work-show .15s .4s forwards;}
+  [data-testid="stApp"][data-test-script-state="running"][data-test-connection-state="CONNECTED"]::after {content: "";
+     top: calc(50%% - 1.1rem); left: calc(50%% - 1.1rem); width: 2.2rem; height: 2.2rem; border-radius: 50%%; box-sizing: border-box;
+     border: 3px solid var(--line); border-top-color: var(--page); animation: work-show .15s .4s forwards, work-turn .8s linear infinite;}
+
   /* help: small and quiet */
   [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {font-size: .78rem; line-height: 1.45;}
   [data-testid="stTooltipIcon"] svg {width: .72rem; height: .72rem; opacity: .55;}

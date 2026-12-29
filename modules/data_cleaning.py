@@ -2,6 +2,8 @@
 The original DataFrame is never modified (the raw table stays as uploaded)."""
 from __future__ import annotations
 
+import itertools
+
 import numpy as np
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_integer_dtype, is_numeric_dtype
@@ -28,16 +30,29 @@ def apply_fixes(df: pd.DataFrame, fixes: list[dict]) -> tuple[pd.DataFrame, pd.D
     """fixes: [{'column', 'old', 'new'}]. Exact-match replacement.
     Returns (cleaned_copy, log) where log has column_name, old_value, new_value, rows_affected."""
     cleaned = df.copy()
-    log = []
+    log, columns = [], {}
+    # Works on the distinct values, not on the rows: 1,000 fixes on 540,000 rows took 15 seconds row by row.
+    # columns[col]: the row -> value number, the rows per number, and which numbers hold each spelling right now
     for fx in fixes:
         col, old, new = fx["column"], fx["old"], fx["new"]
         if old == new:
             continue
-        mask = cleaned[col] == old          # NaN compares False, so blanks are never touched
-        n = int(mask.sum())
-        if n:
-            cleaned.loc[mask, col] = new
-            log.append({"column_name": col, "old_value": old, "new_value": new, "rows_affected": n})
+        if col not in columns:
+            codes, values = pd.factorize(df[col])            # blanks get -1 and are never touched
+            columns[col] = codes, np.bincount(codes[codes >= 0], minlength=len(values)), {v: [i] for i, v in enumerate(values)}
+        _, rows, now = columns[col]
+        moved = now.pop(old, [])
+        if moved:
+            now.setdefault(new, []).extend(moved)            # a later fix can move them on
+            log.append({"column_name": col, "old_value": old, "new_value": new, "rows_affected": int(rows[moved].sum())})
+    for col, (codes, rows, now) in columns.items():
+        final = np.empty(len(rows) + 1, dtype=object)        # the last place is for the blanks (-1)
+        for value, numbers in now.items():
+            for i in numbers:
+                final[i] = value
+        after = pd.Series(final[codes], index=df.index)
+        changed = (after != df[col]) & df[col].notna()
+        cleaned.loc[changed, col] = after[changed].tolist()     # a list, so a number column accepts it
     return cleaned, pd.DataFrame(log, columns=["column_name", "old_value", "new_value", "rows_affected"])
 
 
@@ -65,13 +80,13 @@ def apply_operations(df: pd.DataFrame, ops: list[dict]) -> tuple[pd.DataFrame, p
     cleaned, text_log = apply_fixes(df, text_ops)
     log = [{"action": "replace_text", "excel_row": None, **r} for r in text_log.to_dict("records")]
 
-    for op in ops:
-        if op["op"] not in SET_ACTIONS:
+    # the same decision for many rows (fill all blanks of a column) is applied in one go
+    for (action, col, value), same in itertools.groupby((o for o in ops if o["op"] in SET_ACTIONS),
+                                                        key=lambda o: (o["op"], o["column"], o.get("value"))):
+        pos = [o["row"] - 2 for o in same if 0 <= o["row"] - 2 < len(cleaned)]
+        if col not in cleaned.columns or not pos:
             continue
-        col, pos = op["column"], op["row"] - 2
-        if col not in cleaned.columns or not 0 <= pos < len(cleaned):
-            continue
-        new = None if op["op"] == "rule_blank" else op["value"]
+        new = None if action == "rule_blank" else value
         if is_numeric_dtype(cleaned[col]) and not is_bool_dtype(cleaned[col]):
             if is_integer_dtype(cleaned[col]):
                 cleaned[col] = cleaned[col].astype("float64")   # integers cannot hold a blank
@@ -80,13 +95,11 @@ def apply_operations(df: pd.DataFrame, ops: list[dict]) -> tuple[pd.DataFrame, p
             if str(new) not in ("True", "False"):                # the UI stores exactly these; never guess
                 raise ValueError(f"{col}: a TRUE/FALSE column takes True or False, not {new!r}")
             new = str(new) == "True"
-        idx = cleaned.index[pos]
-        old = cleaned.at[idx, col]
-        cleaned.at[idx, col] = np.nan if new is None else new
-        log.append({"action": op["op"], "column_name": col, "excel_row": op["row"],
-                    "old_value": None if pd.isna(old) else str(old),
-                    "new_value": None if op["op"] == "rule_blank" else str(op["value"]),
-                    "rows_affected": 1})
+        before = cleaned[col].iloc[pos]
+        cleaned.iloc[pos, cleaned.columns.get_loc(col)] = np.nan if new is None else new
+        log += [{"action": action, "column_name": col, "excel_row": p + 2, "old_value": None if blank else str(old),
+                 "new_value": None if action == "rule_blank" else str(value), "rows_affected": 1}
+                for p, old, blank in zip(pos, before, before.isna())]
 
     for op in ops:
         if op["op"] not in DATE_ACTIONS or op["column"] not in cleaned.columns:
@@ -120,7 +133,9 @@ def ops_from_log(log: pd.DataFrame) -> list[dict]:
         return v is not None and v == v      # False for None and NaN
 
     ops = []
-    for r in log.to_dict("records"):
+    columns = [c for c in ("action", "column_name", "excel_row", "old_value", "new_value") if c in log]
+    for values in zip(*(log[c].tolist() for c in columns)):          # to_dict("records") is slow for 100,000 decisions
+        r = dict(zip(columns, values))
         action = r.get("action")
         if not isinstance(action, str):
             action = "replace_text"           # rows written before decisions existed

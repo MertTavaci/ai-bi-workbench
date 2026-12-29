@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 import config
-from modules.statistics import R_STEPS, short, size_word
+from modules.statistics import R_STEPS, r_text, short, size_word
 
 MEANING, TRUST, LIMITS, NEXT = ("In plain words", "How sure can I be?", "What it does not say", "What to check next")
 
@@ -94,7 +94,7 @@ def explain_correlation(r: dict, a: str, b: str) -> list[tuple[str, str]]:
     trust, steps = _trust(r), []
     if one:
         trust += (f" One row has a big say: without the row where {a} is {short(one['x'])} and {b} is {short(one['y'])}, "
-                  f"Pearson r goes from {one['r']:.2f} to {one['without']:.2f}.")
+                  f"Pearson r goes from {r_text(one['r'])} to {r_text(one['without'])}.")
         steps.append("Check that row: is it real or a typing error?")
     elif r["notes"]:
         steps.append("Look at the chart: do the dots follow a curve, or do a few of them stand far apart?")
@@ -153,7 +153,7 @@ def explain_number(d: dict, column: str, rating: bool) -> list[tuple[str, str]]:
             (NEXT, " ".join(steps))]
 
 
-def explain_pairs(pairs: pd.DataFrame, one_row: dict | None) -> list[tuple[str, str]]:
+def explain_pairs(pairs: pd.DataFrame, one_row: dict | None, warned: bool = False) -> list[tuple[str, str]]:
     """The correlation matrix. one_row: what correlate() says about the strongest pair (Pearson only)."""
     if pairs.empty:
         return []
@@ -165,14 +165,16 @@ def explain_pairs(pairs: pd.DataFrame, one_row: dict | None) -> list[tuple[str, 
         if len(rows):
             r = rows.iloc[0]
             meaning += (f" {r['column A']} and {r['column B']} {way}{' most clearly' if len(rows) > 1 else ''} "
-                        f"({r['value']:.2f}, {size_word(r['value'], R_STEPS)}).")
+                        f"({r_text(r['value'])}, {size_word(r['value'], R_STEPS)}).")
     trust = (f"The more pairs you compare, the more of them look linked by chance: of {total} pairs with no real link, about "
              f"{short(round(total * config.STATS_ALPHA, 1))} would have a p-value below {config.STATS_ALPHA}. The count above "
              "uses the corrected p-values, which allow for that." if total > 1 else _chance(top["p-value"]))
+    if warned:
+        trust += " Read the warning above first: the two measures do not agree."
     steps = []
     if one_row:
         trust += (f" One row has a big say in the strongest pair: without it, {top['column A']} and {top['column B']} go "
-                  f"from {one_row['r']:.2f} to {one_row['without']:.2f}.")
+                  f"from {r_text(one_row['r'])} to {r_text(one_row['without'])}.")
         steps.append("Check that row: is it real or a typing error?")
     steps.append(f"Open {top['column A']} and {top['column B']} under Two columns and look at the chart: one number can hide "
                  "a curve or a few extreme rows.")

@@ -378,9 +378,12 @@ def _correlations(df: pd.DataFrame, table: str, numbers: list[str], categories: 
         st.info("No correlation can be calculated: at least 4 rows with both values, and columns that vary, are needed.")
         return
     st.info(plain(stat.strongest_text(pairs)))
+    differ = stat.measures_differ(df, matrix, method.lower())
+    if differ:
+        st.warning(plain(differ))
     # the ranks of Spearman already keep one extreme row from deciding the result
     top = stat.correlate(df, *pairs.loc[0, ["column A", "column B"]])["one_row"] if method == "Pearson" else None
-    _meaning(explain.explain_pairs(pairs, top))
+    _meaning(explain.explain_pairs(pairs, top, bool(differ)))
     st.markdown("**How strongly do the columns move together?**", help=f"{CORRELATION} Stronger colours are stronger "
                 "links. A column always has 1 with itself, so ignore the diagonal.")
     c = _colors()

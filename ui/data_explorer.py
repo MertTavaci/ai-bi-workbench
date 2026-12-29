@@ -19,7 +19,7 @@ from modules.validation import (
     validate,
 )
 from modules.validation import RULES as EXAMPLE_RULES
-from ui.common import pick_table, plain, plural
+from ui.common import pick_table, plain, plural, show_spaces
 from ui.style import page_title, problem_card
 
 
@@ -712,8 +712,7 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
     """Review and approve fixes. Always works from the ORIGINAL table and writes a separate cleaned copy, so the
     raw data is never changed."""
     st.caption("Nothing changes until you approve at the bottom. Your original table is never changed: approving "
-               "creates a separate cleaned copy and a log of every change. Quotes show the exact text, including "
-               "spaces.")
+               "creates a separate cleaned copy and a log of every change. ␣ marks an extra space.")
     fixes = []
     kept = {}                    # (column, normalized value) -> the spelling chosen above
     if groups:
@@ -723,12 +722,16 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
                    "'İstanbul'.")
     for i, g in enumerate(groups):
         counts = dict(g["variants"])
-        options = list(counts)
+        # never offer a spelling with extra spaces: it would be cleaned into a value that Text check reports again
+        tidy: dict[str, int] = {}
+        for v, n in counts.items():
+            tidy[" ".join(v.split())] = tidy.get(" ".join(v.split()), 0) + n
+        options = sorted(tidy, key=lambda v: -tidy[v])
         # If the table has an 'allowed values' rule for this column, the correct spelling is known:
         # preselect it instead of guessing that the most frequent spelling is the right one.
         allowed = rules.get(g["column"], {}).get("values", [])
         preferred = [v for v in options if v in allowed]
-        found = ", ".join(f"{v!r} ({n:,})" for v, n in list(counts.items())[:config.SPELLINGS_IN_LABEL])
+        found = ", ".join(f"{show_spaces(v)} ({n:,})" for v, n in list(counts.items())[:config.SPELLINGS_IN_LABEL])
         if len(counts) > config.SPELLINGS_IN_LABEL:
             found += f" and {len(counts) - config.SPELLINGS_IN_LABEL} more"
         left, right = st.columns(2, vertical_alignment="center")
@@ -736,7 +739,7 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
         keep = right.selectbox(
             f"{g['column']}, group {i + 1}: which spelling should be kept?", options, label_visibility="collapsed",
             index=options.index(preferred[0]) if preferred else 0, key=f"keep_{table}_{i}",
-            format_func=lambda v, c=counts, a=allowed: f"Keep {v!r}  ({plural(c[v], 'row')})"
+            format_func=lambda v, c=tidy, a=allowed: f"Keep {v!r}  ({plural(c[v], 'row')})"
                                                        + ("  ✔ in your allowed list" if v in a else ""))
         fixes += [{"column": g["column"], "old": v, "new": keep} for v in counts if v != keep]
         kept[(g["column"], prof.normalize_text(keep))] = keep
@@ -745,8 +748,8 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
         st.caption("Rare spellings that look very similar to another value. They are only suggestions: two real names "
                    "can also look alike, so check each one.")
     for i, t in enumerate(typos):
-        if st.checkbox(f"**{plain(t['column'])}**: change {plain(repr(t['value']))} ({plural(t['rows'], 'row')}) to "
-                       f"{plain(repr(t['suggestion']))} "
+        if st.checkbox(f"**{plain(t['column'])}**: change {plain(show_spaces(t['value']))} ({plural(t['rows'], 'row')}) to "
+                       f"{plain(show_spaces(t['suggestion']))} "
                        f"({plural(t['suggestion_rows'], 'row')}, {t['why']})", value=False, key=f"typo_{table}_{i}"):
             # every spelling of the typo ('Yazılm', 'yazılm ') goes to the target, written the way it was
             # chosen in the spelling groups above; added after them, so they cannot undo it

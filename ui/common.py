@@ -24,6 +24,11 @@ def plain(text: str) -> str:
     return re.sub(r"([\\`*_{}\[\]()#+.!|~$<>:-])", r"\\\1", text)
 
 
+def show_spaces(text: str) -> str:
+    """The value in quotes with its extra spaces as ␣: a web page shows two spaces as one, so 'A  B' would look like 'A B'."""
+    return repr(re.sub(r"^ +| +$| {2,}", lambda m: "␣" * len(m.group()), text))
+
+
 def pick_table(container, names: list[str], key: str) -> str:
     """Table selectbox that remembers the choice on every page. Streamlit forgets a widget that is not on the
     current page, so the choice is also kept in 'current_table'."""

@@ -34,6 +34,8 @@ AI_MAX_CATEGORY_VALUES = 12
 # and two spellings count as similar from this similarity (0-1, difflib ratio) upwards
 TYPO_MAX_DISTINCT = 100
 TYPO_MIN_SIMILARITY = 0.85
+TYPO_MAX_ROWS = 50         # a value in more rows than this, and in more than TYPO_MAX_SHARE of the rows of the look-alike,
+TYPO_MAX_SHARE = 0.1       # is a real value (Austria / Australia), unless the allowed list says otherwise
 TYPO_MIN_LENGTH = 4       # shorter values (Ali / Alp) are never compared
 TYPO_MAX_LENGTH = 40      # columns whose values are longer on average are free text: skipped
 

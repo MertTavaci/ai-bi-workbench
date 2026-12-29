@@ -73,6 +73,7 @@ extreme order makes the link look stronger than it is.
 - Every result has a plain sentence, an effect size and a note when the test is not reliable. Ratings such as 1-5
   are judged by the rank test
 - Correlation matrix with p-values corrected for the number of pairs (Benjamini-Hochberg)
+- A warning when Pearson and Spearman disagree about a pair, which a few extreme values can cause
 - Works on the cleaned copy or the original; values that break a rule can be left out, and repeated rows or one
   group spelled in two ways are pointed out because they distort the results
 - "What does this mean?" explains a result in plain words with fixed rules (no AI): how sure it is, what it does not say and
