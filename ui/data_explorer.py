@@ -19,7 +19,7 @@ from modules.validation import (
     validate,
 )
 from modules.validation import RULES as EXAMPLE_RULES
-from ui.common import pick_table, plain, plural
+from ui.common import pick_table, plain, plural, show_spaces
 from ui.style import page_title, problem_card
 
 
@@ -712,8 +712,7 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
     """Review and approve fixes. Always works from the ORIGINAL table and writes a separate cleaned copy, so the
     raw data is never changed."""
     st.caption("Nothing changes until you approve at the bottom. Your original table is never changed: approving "
-               "creates a separate cleaned copy and a log of every change. Quotes show the exact text, including "
-               "spaces.")
+               "creates a separate cleaned copy and a log of every change. ␣ marks an extra space.")
     fixes = []
     kept = {}                    # (column, normalized value) -> the spelling chosen above
     if groups:
@@ -732,7 +731,7 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
         # preselect it instead of guessing that the most frequent spelling is the right one.
         allowed = rules.get(g["column"], {}).get("values", [])
         preferred = [v for v in options if v in allowed]
-        found = ", ".join(f"{v!r} ({n:,})" for v, n in list(counts.items())[:config.SPELLINGS_IN_LABEL])
+        found = ", ".join(f"{show_spaces(v)} ({n:,})" for v, n in list(counts.items())[:config.SPELLINGS_IN_LABEL])
         if len(counts) > config.SPELLINGS_IN_LABEL:
             found += f" and {len(counts) - config.SPELLINGS_IN_LABEL} more"
         left, right = st.columns(2, vertical_alignment="center")
@@ -749,8 +748,8 @@ def _text_fix_section(db: DatabaseManager, table: str, raw_df: pd.DataFrame, gro
         st.caption("Rare spellings that look very similar to another value. They are only suggestions: two real names "
                    "can also look alike, so check each one.")
     for i, t in enumerate(typos):
-        if st.checkbox(f"**{plain(t['column'])}**: change {plain(repr(t['value']))} ({plural(t['rows'], 'row')}) to "
-                       f"{plain(repr(t['suggestion']))} "
+        if st.checkbox(f"**{plain(t['column'])}**: change {plain(show_spaces(t['value']))} ({plural(t['rows'], 'row')}) to "
+                       f"{plain(show_spaces(t['suggestion']))} "
                        f"({plural(t['suggestion_rows'], 'row')}, {t['why']})", value=False, key=f"typo_{table}_{i}"):
             # every spelling of the typo ('Yazılm', 'yazılm ') goes to the target, written the way it was
             # chosen in the spelling groups above; added after them, so they cannot undo it

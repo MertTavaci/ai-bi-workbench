@@ -653,8 +653,15 @@ def _spaces_page() -> None:
 
 def test_the_kept_spelling_never_has_extra_spaces():
     at = AppTest.from_function(_spaces_page, default_timeout=60).run()
+    assert any("Tea Bag␣" in m.value for m in at.markdown)                   # a trailing space can be seen
     assert at.selectbox(key="keep_t_0").value == "Tea Bag"                   # not 'Tea Bag ', the most common one
     next(b for b in at.button if "Approve and create cleaned table" in b.label).click().run()
     assert at.session_state["db"].get_cleaned("t")["item"].tolist() == ["Tea Bag"] * 4 + ["Cup"]
     at.radio(key="view_t").set_value("Cleaned").run()
     assert not at.exception and _cards(at)["Text check"] == "0"
+
+
+def test_only_extra_spaces_are_marked():
+    from ui.common import show_spaces
+    assert show_spaces(" PINK  POLKADOT PLATE ") == "'␣PINK␣␣POLKADOT PLATE␣'"
+    assert show_spaces("PINK POLKADOT PLATE") == "'PINK POLKADOT PLATE'"
